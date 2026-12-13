@@ -62,3 +62,8 @@ SHA-256 of the APK:
 
 - Emulation only: expect roughly 10–40× slower than native.
 - The site (`index.html`) is served by GitHub Pages from the `main` branch root.
+
+
+## WinDroid 11 Android build
+
+The `windroid11-build` branch also builds the Pane/QEMU Android app under the WinDroid 11 package identity. The Android build targets the stable API 36 SDK and uses API-36-compatible AndroidX dependencies.
