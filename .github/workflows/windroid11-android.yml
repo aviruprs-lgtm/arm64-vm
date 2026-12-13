@@ -361,6 +361,16 @@ object MicrosoftIso {
           s = s[:a] + replacement + s[b:]
           p.write_text(s)
 
+
+          # Launch directly into provisioning on a clean install; no setup wizard tap.
+          p = Path("app/src/main/java/io/github/jherobred/pane/MainActivity.kt")
+          s = p.read_text()
+          old = 'var screen by rememberSaveable { mutableStateOf(if (running) "machine" else "home") }'
+          new = 'var screen by rememberSaveable { mutableStateOf(if (running) "machine" else if (WindowsVm.isCreated(this@MainActivity)) "home" else "setup") }'
+          if old not in s:
+              raise SystemExit("Could not locate MainActivity initial screen expression")
+          p.write_text(s.replace(old, new))
+
           PY
       - name: Build signed debug APK
         working-directory: pane-source
