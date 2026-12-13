@@ -67,6 +67,75 @@ jobs:
           p.write_text(p.read_text().replace('"  Pane"', '"  WinDroid 11"'))
           p = Path("app/src/main/java/io/github/jherobred/pane/Setup.kt")
           p.write_text(p.read_text().replace('Pane runs Windows inside QEMU', 'WinDroid 11 runs Windows inside QEMU'))
+
+          # Galaxy Tab A9+ memory profile: reserve substantial RAM for Android/One UI.
+          p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
+          s = p.read_text()
+          old = """    fun settings(ctx: Context): Settings {
+          val am = ctx.getSystemService(ActivityManager::class.java)
+          val totalMb = ActivityManager.MemoryInfo().also(am::getMemoryInfo).totalMem shr 20
+          // Android needs room too: 8 GB phones give Windows 4 GB, 12 GB and up give it 6 GB.
+          val ram = when {
+              totalMb >= 11_000 -> 6144
+              totalMb >= 7_000 -> 4096
+              else -> 3072
+          }
+          val p = prefs(ctx)
+          return Settings(p.getInt("ram", ram), p.getInt("cpus", Runtime.getRuntime().availableProcessors().coerceAtMost(4)))
+      }"""
+          new = """    /** Conservative guest ceiling; leave memory for Android, One UI and the VNC renderer. */
+      fun maxRecommendedRamMb(ctx: Context): Int {
+          val am = ctx.getSystemService(ActivityManager::class.java)
+          val totalMb = ActivityManager.MemoryInfo().also(am::getMemoryInfo).totalMem shr 20
+          return when {
+              totalMb >= 11_000 -> 6144
+              totalMb >= 7_000 -> 4096
+              totalMb >= 5_000 -> 3072
+              else -> 2048
+          }
+      }
+
+      fun settings(ctx: Context): Settings {
+          val am = ctx.getSystemService(ActivityManager::class.java)
+          val info = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
+          val maxRam = maxRecommendedRamMb(ctx)
+          var automaticRam = maxRam
+          // When Android is already under pressure, reduce the guest allocation in 512 MB steps.
+          val availableMb = info.availMem shr 20
+          if (availableMb < 2500) automaticRam -= 512
+          if (availableMb < 1800) automaticRam -= 512
+          automaticRam = automaticRam.coerceAtLeast(2048).coerceAtMost(maxRam)
+          val p = prefs(ctx)
+          val savedRam = p.getInt("ram", automaticRam).coerceIn(2048, maxRam)
+          val cpus = p.getInt("cpus", Runtime.getRuntime().availableProcessors().coerceAtMost(4))
+          return Settings(savedRam, cpus.coerceIn(1, Runtime.getRuntime().availableProcessors().coerceAtMost(4)))
+      }"""
+          if old not in s:
+              raise SystemExit("WindowsVm settings block did not match; stopping rather than applying a blind patch")
+          s = s.replace(old, new)
+          s = s.replace('val tb = if (s.ramMb >= 6144) 512 else 256',
+                        'val tb = if (s.ramMb >= 4096) 256 else 128')
+          s = s.replace('''            "powercfg /setactive SCHEME_CURRENT",
+          ).mapIndexed''',
+                        '''            "powercfg /setactive SCHEME_CURRENT",
+            // Keep Windows' memory compression and pagefile defaults; remove avoidable shell overhead.
+            "powercfg /hibernate off",
+            "reg add HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects /v VisualFXSetting /t REG_DWORD /d 2 /f",
+            "reg add HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize /v EnableTransparency /t REG_DWORD /d 0 /f",
+            "reg add HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications /v GlobalUserDisabled /t REG_DWORD /d 1 /f",
+          ).mapIndexed''')
+          p.write_text(s)
+
+          # Keep the manual RAM control inside the same safe hardware ceiling.
+          p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
+          s = p.read_text()
+          old = """            val maxRam = (ctx.getSystemService(ActivityManager::class.java).let { am ->
+                  ActivityManager.MemoryInfo().also(am::getMemoryInfo).totalMem shr 20
+              } * 3 / 4).toInt()"""
+          new = """            val maxRam = WindowsVm.maxRecommendedRamMb(ctx)"""
+          if old not in s:
+              raise SystemExit("Home RAM limit block did not match; stopping rather than applying a blind patch")
+          p.write_text(s.replace(old, new))
           PY
       - name: Build signed debug APK
         working-directory: pane-source
