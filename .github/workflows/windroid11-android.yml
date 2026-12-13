@@ -69,12 +69,11 @@ jobs:
           p.write_text(p.read_text().replace('Pane runs Windows inside QEMU', 'WinDroid 11 runs Windows inside QEMU'))
 
           # Galaxy Tab A9+ memory profile: reserve RAM for Android and One UI.
-          import textwrap
           p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
           s = p.read_text()
           start = s.index("    fun settings(ctx: Context): Settings {")
           end = s.index("\n    fun save(", start)
-          new = textwrap.dedent("""\
+          new = """\
               /** Conservative guest ceiling; leave memory for Android, One UI and the VNC renderer. */
               fun maxRecommendedRamMb(ctx: Context): Int {
                   val am = ctx.getSystemService(ActivityManager::class.java)
@@ -101,7 +100,7 @@ jobs:
                   val cpus = p.getInt("cpus", Runtime.getRuntime().availableProcessors().coerceAtMost(4))
                   return Settings(savedRam, cpus.coerceIn(1, Runtime.getRuntime().availableProcessors().coerceAtMost(4)))
               }
-          """)
+          """
           s = s[:start] + new.rstrip() + s[end:]
           s = s.replace('val tb = if (s.ramMb >= 6144) 512 else 256',
                         'val tb = if (s.ramMb >= 4096) 256 else 128')
