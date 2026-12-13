@@ -118,6 +118,249 @@ jobs:
           end = s.index("\n            AnimatedVisibility", start)
           s = s[:start] + "            val maxRam = WindowsVm.maxRecommendedRamMb(ctx)" + s[end:]
           p.write_text(s)
+
+          # Automatic first-run provisioning from Microsoft's official ARM64 ISO service.
+          downloader = r'''package io.github.jherobred.pane
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+
+object MicrosoftIso {
+    private const val PAGE = "https://www.microsoft.com/en-us/software-download/windows11arm64"
+    private const val API = "https://www.microsoft.com/software-download-connector/api/"
+    private const val PROFILE = "606624d44113"
+    private const val EDITION_ID = "2618"
+    private const val UA = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
+
+    suspend fun obtain(ctx: Context, progress: (String, Float) -> Unit): File = withContext(Dispatchers.IO) {
+        val output = File(ctx.filesDir, "windows11-arm64.iso")
+        if (validIso(output)) return@withContext output
+        val partial = File(ctx.filesDir, "windows11-arm64.iso.part")
+        val session = UUID.randomUUID().toString()
+        progress("Contacting Microsoft", -1f)
+        request("https://vlscppe.microsoft.com/fp/tags?org_id=y6jn8c31&session_id=$session", PAGE)
+        val query = "profile=$PROFILE&ProductEditionId=$EDITION_ID&SKU=undefined&friendlyFileName=undefined&Locale=en-US&sessionID=$session"
+        val skuData = JSONObject(request(API + "getskuinformationbyproductedition?$query", PAGE))
+        val skus = skuData.optJSONArray("Skus") ?: error("Microsoft did not return language options")
+        var sku: String? = null
+        for (i in 0 until skus.length()) {
+            val item = skus.getJSONObject(i)
+            if (item.optString("LocalizedLanguage").equals("English", true) ||
+                item.optString("Language").equals("English", true)) {
+                sku = item.optString("Id").takeIf { it.isNotBlank() }
+                if (sku != null) break
+            }
+        }
+        val languageSku = sku ?: error("Microsoft did not offer an English ARM64 image")
+        progress("Requesting official ARM64 download link", -1f)
+        var direct: String? = null
+        var lastError = "No ARM64 ISO link returned"
+        for (attempt in 0 until 3) {
+            val linkQuery = "profile=$PROFILE&productEditionId=undefined&SKU=$languageSku&friendlyFileName=undefined&Locale=en-US&sessionID=$session"
+            val json = JSONObject(request(API + "GetProductDownloadLinksBySku?$linkQuery", PAGE))
+            val options = json.optJSONArray("ProductDownloadOptions")
+            if (options != null) for (i in 0 until options.length()) {
+                val candidate = options.getJSONObject(i).optString("Uri")
+                val u = runCatching { URL(candidate) }.getOrNull()
+                if (u != null && u.protocol == "https" &&
+                    (u.host == "software.download.prss.microsoft.com" || u.host.endsWith(".microsoft.com")) &&
+                    u.path.endsWith(".iso", true) && u.path.contains("Arm64", true)) {
+                    direct = candidate
+                    break
+                }
+            }
+            if (direct != null) break
+            lastError = json.optJSONArray("Errors")?.toString() ?: lastError
+            Thread.sleep(2500)
+        }
+        val uri = direct ?: error("Microsoft did not issue an ARM64 download link: $lastError")
+        progress("Downloading Windows 11 ARM64", -1f)
+        download(uri, partial) { done, total ->
+            progress("Downloading Windows 11 · %.2f / %.2f GB".format(done / 1e9, total / 1e9),
+                if (total > 0) done.toFloat() / total else -1f)
+        }
+        check(validIso(partial)) { "The downloaded file is incomplete or is not a valid ISO image" }
+        if (output.exists()) output.delete()
+        check(partial.renameTo(output)) { "Could not finalize the Windows ISO" }
+        output
+    }
+
+    private fun request(address: String, referer: String): String {
+        val c = URL(address).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 30000
+            c.readTimeout = 60000
+            c.setRequestProperty("User-Agent", UA)
+            c.setRequestProperty("Accept", "application/json, text/html, */*")
+            c.setRequestProperty("Referer", referer)
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            check(code in 200..299) { "Microsoft service returned HTTP $code: ${body.take(250)}" }
+            return body
+        } finally { c.disconnect() }
+    }
+
+    private fun download(address: String, file: File, onProgress: (Long, Long) -> Unit) {
+        var offset = if (file.exists()) file.length() else 0L
+        for (attempt in 0 until 4) {
+            val c = URL(address).openConnection() as HttpURLConnection
+            try {
+                c.connectTimeout = 30000
+                c.readTimeout = 90000
+                c.setRequestProperty("User-Agent", UA)
+                if (offset > 0) c.setRequestProperty("Range", "bytes=$offset-")
+                val code = c.responseCode
+                if (offset > 0 && code != HttpURLConnection.HTTP_PARTIAL) {
+                    file.delete()
+                    offset = 0
+                } else check(code in 200..299) { "ISO download returned HTTP $code" }
+                val append = offset > 0 && code == HttpURLConnection.HTTP_PARTIAL
+                val length = c.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
+                val total = if (append) offset + length else length
+                c.inputStream.use { input ->
+                    FileOutputStream(file, append).use { out ->
+                        val buffer = ByteArray(1024 * 1024)
+                        var count: Int
+                        var done = offset
+                        while (input.read(buffer).also { count = it } != -1) {
+                            if (count == 0) continue
+                            out.write(buffer, 0, count)
+                            done += count
+                            onProgress(done, total)
+                        }
+                        out.fd.sync()
+                    }
+                }
+                return
+            } catch (e: Exception) {
+                offset = file.length()
+                if (attempt == 3) throw e
+                Thread.sleep(1500L * (attempt + 1))
+            } finally { c.disconnect() }
+        }
+    }
+
+    private fun validIso(file: File): Boolean {
+        if (!file.isFile || file.length() < 4_000_000_000L) return false
+        return runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                raf.seek(32769)
+                val sig = ByteArray(5)
+                raf.readFully(sig)
+                String(sig, Charsets.US_ASCII) == "CD001"
+            }
+        }.getOrDefault(false)
+    }
+}
+'''
+          Path("app/src/main/java/io/github/jherobred/pane/MicrosoftIso.kt").write_text(downloader)
+
+          p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
+          s = p.read_text().replace(
+              'fun binds(ctx: Context) = listOf(dir(ctx).path, "/storage")',
+              'fun binds(ctx: Context) = listOf(dir(ctx).path, File(ctx.filesDir, "windows11-arm64.iso").parentFile!!.path, "/storage")'
+          )
+          p.write_text(s)
+
+          p = Path("app/src/main/java/io/github/jherobred/pane/Setup.kt")
+          s = p.read_text()
+          a = s.index("@Composable\nfun SetupScreen(")
+          b = s.index("\n@Composable\nprivate fun Steps", a)
+          replacement = """\
+          @Composable
+          fun SetupScreen(onBack: () -> Unit, onStarted: () -> Unit) {
+              val ctx = LocalContext.current.applicationContext
+              var status by rememberSaveable { mutableStateOf("Preparing WinDroid 11") }
+              var progress by remember { mutableStateOf(-1f) }
+              var error by remember { mutableStateOf<String?>(null) }
+              var busy by remember { mutableStateOf(false) }
+              val scope = rememberCoroutineScope()
+
+              fun begin() {
+                  if (busy) return
+                  busy = true
+                  error = null
+                  scope.launch {
+                      runCatching {
+                          val free = StatFs(ctx.filesDir.path).availableBytes
+                          check(free >= 36L * 1024 * 1024 * 1024) {
+                              "At least 36 GB of free internal storage is required for Windows and its installation image."
+                          }
+                          check(android.os.Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }) {
+                              "This device does not have a supported 64-bit ARM processor."
+                          }
+                          if (!Engine.isReady(ctx)) {
+                              status = "Installing QEMU engine"
+                              Engine.install(ctx)
+                              check(Engine.isReady(ctx)) {
+                                  (Engine.state.value as? Engine.State.Failed)?.message ?: "QEMU engine installation failed"
+                              }
+                          }
+                          val iso = MicrosoftIso.obtain(ctx) { label, value ->
+                              status = label
+                              progress = value
+                          }
+                          status = "Configuring Windows 11 virtual machine"
+                          progress = -1f
+                          if (!WindowsVm.isCreated(ctx)) {
+                              WindowsVm.create(ctx, iso, WindowsVm.Edition.HOME, "User", "")
+                          }
+                          status = "Starting unattended Windows installation"
+                          VmService.start(ctx)
+                      }.onSuccess {
+                          busy = false
+                          onStarted()
+                      }.onFailure {
+                          error = it.message ?: it.toString()
+                          busy = false
+                      }
+                  }
+              }
+
+              LaunchedEffect(Unit) {
+                  if (WindowsVm.isCreated(ctx)) {
+                      VmService.start(ctx)
+                      onStarted()
+                  } else begin()
+              }
+
+              Screen {
+                  Column(
+                      Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
+                          .padding(horizontal = 28.dp, vertical = 24.dp),
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                  ) {
+                      Text("WinDroid 11", color = Pane.Ink, fontSize = 27.sp, fontWeight = FontWeight.SemiBold)
+                      Spacer(Modifier.height(14.dp))
+                      Text("Automatic Windows 11 ARM64 setup", color = Pane.Dim, fontSize = 16.sp)
+                      Spacer(Modifier.height(28.dp))
+                      Panel("First-time preparation", "WinDroid obtains the official English Windows 11 ARM64 image directly from Microsoft, checks the ISO structure, configures QEMU and starts unattended installation. Keep the device charging and connected to Wi-Fi.") {
+                          Text(status, color = Pane.Ink, fontSize = 15.sp)
+                          Spacer(Modifier.height(12.dp))
+                          Progress(progress)
+                          error?.let {
+                              Spacer(Modifier.height(16.dp))
+                              Text(it, color = Pane.Danger, fontSize = 13.sp)
+                              Spacer(Modifier.height(12.dp))
+                              PrimaryButton("Retry automatically", icon = Glyphs.Refresh) { begin() }
+                          }
+                      }
+                  }
+              }
+          }
+          """
+          s = s[:a] + replacement + s[b:]
+          p.write_text(s)
+
           PY
       - name: Build signed debug APK
         working-directory: pane-source
