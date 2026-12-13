@@ -38,17 +38,24 @@ jobs:
           fi
           echo "Using SDK manager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platforms;android-37" "build-tools;36.0.0"
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
       - name: Apply WinDroid branding and compatible SDK configuration
         working-directory: pane-source
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          # Pin libraries to releases that compile against the stable API 36 SDK.
+          versions = Path("gradle/libs.versions.toml")
+          v = versions.read_text()
+          v = v.replace('composeBom = "2026.09.00"', 'composeBom = "2025.10.00"')
+          v = v.replace('coreKtx = "1.19.1"', 'coreKtx = "1.16.0"')
+          v = v.replace('activityCompose = "1.13.0"', 'activityCompose = "1.10.1"')
+          versions.write_text(v)
           p = Path("app/build.gradle.kts")
           s = p.read_text()
           start = s.index("    compileSdk {")
           end = s.index("\n\n    defaultConfig", start)
-          s = s[:start] + "    compileSdk = 37" + s[end:]
+          s = s[:start] + "    compileSdk = 36" + s[end:]
           s = s.replace('applicationId = "io.github.jherobred.pane"', 'applicationId = "com.windroid.eleven"')
           s = s.replace('versionCode = 3', 'versionCode = 110')
           s = s.replace('versionName = "0.1.2"', 'versionName = "11.0.0"')
