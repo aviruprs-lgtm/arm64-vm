@@ -68,15 +68,16 @@ jobs:
           p = Path("app/src/main/java/io/github/jherobred/pane/Setup.kt")
           p.write_text(p.read_text().replace('Pane runs Windows inside QEMU', 'WinDroid 11 runs Windows inside QEMU'))
           PY
-      - name: Build release APK
+      - name: Build signed debug APK
         working-directory: pane-source
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleRelease
-      - name: Verify APK and publish build artifact
+          ./gradlew --no-daemon --stacktrace assembleDebug
+      - name: Verify APK signature and publish build artifact
         run: |
-          APK="pane-source/app/build/outputs/apk/release/app-release.apk"
+          APK="pane-source/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           mkdir -p dist
           cp "$APK" dist/WinDroid-11-arm64.apk
           sha256sum dist/WinDroid-11-arm64.apk | tee dist/SHA256SUMS.txt
