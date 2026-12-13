@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - name: Checkout build harness
@@ -25,12 +25,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Install Android platform and build tools
+      - name: Install Android SDK components
         run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-37" "platforms;android-37-ext2" "build-tools;37.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "platforms;android-37-ext2" "build-tools;37.0.0"
       - name: Apply WinDroid branding and package identity
         working-directory: pane-source
         run: |
@@ -42,14 +41,13 @@ jobs:
           s = s.replace('versionCode = 3', 'versionCode = 110')
           s = s.replace('versionName = "0.1.2"', 'versionName = "11.0.0"')
           p.write_text(s)
-          p = Path("app/src/main/res/values/strings.xml")
-          p.write_text('<resources>\\n    <string name="app_name">WinDroid 11</string>\\n</resources>\\n')
+          Path("app/src/main/res/values/strings.xml").write_text(
+              '<resources>\\n    <string name="app_name">WinDroid 11</string>\\n</resources>\\n'
+          )
           p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
-          s = p.read_text().replace('"  Pane"', '"  WinDroid 11"')
-          p.write_text(s)
+          p.write_text(p.read_text().replace('"  Pane"', '"  WinDroid 11"'))
           p = Path("app/src/main/java/io/github/jherobred/pane/Setup.kt")
-          s = p.read_text().replace('Pane runs Windows inside QEMU', 'WinDroid 11 runs Windows inside QEMU')
-          p.write_text(s)
+          p.write_text(p.read_text().replace('Pane runs Windows inside QEMU', 'WinDroid 11 runs Windows inside QEMU'))
           PY
       - name: Build release APK
         working-directory: pane-source
