@@ -1,0 +1,72 @@
+name: WinDroid 11 Android APK
+on:
+  push:
+    branches: [windroid11-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout build harness
+        uses: actions/checkout@v4
+      - name: Checkout Pane/QEMU Android source
+        uses: actions/checkout@v4
+        with:
+          repository: jherobred/Windows11-On-Mobile
+          ref: main
+          path: pane-source
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android platform and build tools
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-37" "platforms;android-37-ext2" "build-tools;37.0.0"
+      - name: Apply WinDroid branding and package identity
+        working-directory: pane-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          s = s.replace('applicationId = "io.github.jherobred.pane"', 'applicationId = "com.windroid.eleven"')
+          s = s.replace('versionCode = 3', 'versionCode = 110')
+          s = s.replace('versionName = "0.1.2"', 'versionName = "11.0.0"')
+          p.write_text(s)
+          p = Path("app/src/main/res/values/strings.xml")
+          p.write_text('<resources>\\n    <string name="app_name">WinDroid 11</string>\\n</resources>\\n')
+          p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
+          s = p.read_text().replace('"  Pane"', '"  WinDroid 11"')
+          p.write_text(s)
+          p = Path("app/src/main/java/io/github/jherobred/pane/Setup.kt")
+          s = p.read_text().replace('Pane runs Windows inside QEMU', 'WinDroid 11 runs Windows inside QEMU')
+          p.write_text(s)
+          PY
+      - name: Build release APK
+        working-directory: pane-source
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease
+      - name: Verify APK and publish build artifact
+        run: |
+          APK="pane-source/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          mkdir -p dist
+          cp "$APK" dist/WinDroid-11-arm64.apk
+          sha256sum dist/WinDroid-11-arm64.apk | tee dist/SHA256SUMS.txt
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinDroid-11-APK
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
