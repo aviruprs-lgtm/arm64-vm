@@ -25,12 +25,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Install stable Android SDK platform
+      - name: Locate runner Android SDK and install stable platform
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ] && [ -n "${ANDROID_HOME:-}" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort | tail -n1)"
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Android SDK manager not found on runner"
+            exit 1
+          fi
+          echo "Using SDK manager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
       - name: Apply WinDroid branding and compatible SDK configuration
         working-directory: pane-source
         run: |
@@ -38,11 +46,9 @@ jobs:
           from pathlib import Path
           p = Path("app/build.gradle.kts")
           s = p.read_text()
-          s = s.replace("""    compileSdk {
-                  version = release(37) {
-                      minorApiLevel = 2
-                  }
-              }""", "    compileSdk = 36")
+          start = s.index("    compileSdk {")
+          end = s.index("\n\n    defaultConfig", start)
+          s = s[:start] + "    compileSdk = 36" + s[end:]
           s = s.replace('applicationId = "io.github.jherobred.pane"', 'applicationId = "com.windroid.eleven"')
           s = s.replace('versionCode = 3', 'versionCode = 110')
           s = s.replace('versionName = "0.1.2"', 'versionName = "11.0.0"')
