@@ -25,24 +25,30 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Install Android SDK components
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install stable Android SDK platform
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "platforms;android-37-ext2" "build-tools;37.0.0"
-      - name: Apply WinDroid branding and package identity
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Apply WinDroid branding and compatible SDK configuration
         working-directory: pane-source
         run: |
           python3 - <<'PY'
           from pathlib import Path
           p = Path("app/build.gradle.kts")
           s = p.read_text()
+          s = s.replace("""    compileSdk {
+                  version = release(37) {
+                      minorApiLevel = 2
+                  }
+              }""", "    compileSdk = 36")
           s = s.replace('applicationId = "io.github.jherobred.pane"', 'applicationId = "com.windroid.eleven"')
           s = s.replace('versionCode = 3', 'versionCode = 110')
           s = s.replace('versionName = "0.1.2"', 'versionName = "11.0.0"')
           p.write_text(s)
           Path("app/src/main/res/values/strings.xml").write_text(
-              '<resources>\\n    <string name="app_name">WinDroid 11</string>\\n</resources>\\n'
+              "<resources>\n    <string name=\"app_name\">WinDroid 11</string>\n</resources>\n"
           )
           p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
           p.write_text(p.read_text().replace('"  Pane"', '"  WinDroid 11"'))
