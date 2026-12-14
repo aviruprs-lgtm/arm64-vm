@@ -421,6 +421,56 @@ jobs:
           p.write_text(s.replace(old, new))
 
           PY
+      - name: Add official Windows ISO source library
+        working-directory: pane-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/io/github/jherobred/pane/Setup.kt")
+          s = p.read_text()
+          marker = '''                          Text("Choose a downloaded .iso file. It will be copied into WinDroid's private storage and checked before installation.", color = Pane.Faint, fontSize = 12.sp)'''
+          if marker not in s:
+              raise SystemExit("Could not locate ISO picker help text; refusing to patch an unknown UI.")
+          s = s.replace(marker, marker + "\\n                          IsoSources()", 1)
+          helper = r"""
+          
+          @Composable
+          private fun IsoSources() {
+              val ctx = LocalContext.current
+              fun open(url: String) {
+                  ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+              }
+              Spacer(Modifier.height(18.dp))
+              Text("Windows ISO download library", color = Pane.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+              Spacer(Modifier.height(8.dp))
+              Text("Choose an official Microsoft source. Download the ISO in your browser, then return here and select it above.", color = Pane.Faint, fontSize = 12.sp)
+              Spacer(Modifier.height(10.dp))
+              GhostButton("Windows 11 · x64 / Intel-AMD", icon = Glyphs.Open) {
+                  open("https://www.microsoft.com/en-in/software-download/windows11")
+              }
+              GhostButton("Windows 11 · ARM64", icon = Glyphs.Open) {
+                  open("https://www.microsoft.com/en-in/software-download/windows11arm64")
+              }
+              GhostButton("Windows 10 · ISO (32-bit / 64-bit)", icon = Glyphs.Open) {
+                  open("https://www.microsoft.com/en-in/software-download/windows10ISO")
+              }
+              GhostButton("Windows Server · Evaluation ISO", icon = Glyphs.Open) {
+                  open("https://www.microsoft.com/en-us/evalcenter/")
+              }
+              GhostButton("Microsoft · All Windows download pages", icon = Glyphs.Open) {
+                  open("https://www.microsoft.com/en-in/software-download/")
+              }
+              GhostButton("Tiny11 · Official builder and releases", icon = Glyphs.Open) {
+                  open("https://github.com/ntdevlabs/tiny11builder/releases")
+              }
+              Spacer(Modifier.height(8.dp))
+              Text("Legacy Windows 7, 8 and 8.1: Microsoft has withdrawn public ISO downloads for these retired releases. Check an eligible Volume Licensing or Visual Studio subscription if you have one. Avoid unverified ISO mirrors.", color = Pane.Faint, fontSize = 11.sp)
+          }
+          """
+          if "private fun IsoSources()" not in s:
+              s += helper
+          p.write_text(s)
+          PY
       - name: Build signed debug APK
         working-directory: pane-source
         run: |
