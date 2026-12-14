@@ -433,7 +433,7 @@ jobs:
               raise SystemExit("Could not locate ISO picker help text; refusing to patch an unknown UI.")
           s = s.replace(marker, marker + "\\n                          IsoSources()", 1)
           helper = r"""
-          
+
           @Composable
           private fun IsoSources() {
               val ctx = LocalContext.current
@@ -443,8 +443,9 @@ jobs:
               Spacer(Modifier.height(18.dp))
               Text("Windows ISO download library", color = Pane.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
               Spacer(Modifier.height(8.dp))
-              Text("Choose an official Microsoft source. Download the ISO in your browser, then return here and select it above.", color = Pane.Faint, fontSize = 12.sp)
+              Text("Download an ISO in your browser, then return and select it above. Microsoft sources are preferred for current releases.", color = Pane.Faint, fontSize = 12.sp)
               Spacer(Modifier.height(10.dp))
+              Text("OFFICIAL MICROSOFT SOURCES", color = Pane.Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
               GhostButton("Windows 11 · x64 / Intel-AMD", icon = Glyphs.Open) {
                   open("https://www.microsoft.com/en-in/software-download/windows11")
               }
@@ -460,13 +461,38 @@ jobs:
               GhostButton("Microsoft · All Windows download pages", icon = Glyphs.Open) {
                   open("https://www.microsoft.com/en-in/software-download/")
               }
-              GhostButton("Tiny11 · Official builder and releases", icon = Glyphs.Open) {
+              Spacer(Modifier.height(12.dp))
+              Text("COMMUNITY MIRRORS & HISTORICAL ARCHIVES · UNVERIFIED", color = Pane.Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+              GhostButton("Internet Archive · Windows ISO collection", icon = Glyphs.Open) {
+                  open("https://archive.org/details/full-windows-archive")
+              }
+              GhostButton("Windows ISO Archive · version catalogue", icon = Glyphs.Open) {
+                  open("https://sites.google.com/view/windowsisocollection/main-windows-collection")
+              }
+              GhostButton("Windows ISO Archive · beta / preview builds", icon = Glyphs.Open) {
+                  open("https://sites.google.com/view/windowsisocollection/betas")
+              }
+              GhostButton("RG-Adguard · TechBench download catalogue", icon = Glyphs.Open) {
+                  open("https://tb.rg-adguard.net/")
+              }
+              GhostButton("Massgrave · Windows download resources", icon = Glyphs.Open) {
+                  open("https://massgrave.dev/windows_downloads")
+              }
+              GhostButton("Bob Pony · legacy Windows archive", icon = Glyphs.Open) {
+                  open("https://dl.bobpony.com/windows/")
+              }
+              GhostButton("MalwareWatch · Windows software archive", icon = Glyphs.Open) {
+                  open("https://dl.malwarewatch.org/windows/")
+              }
+              GhostButton("Tiny11 · official builder and releases", icon = Glyphs.Open) {
                   open("https://github.com/ntdevlabs/tiny11builder/releases")
               }
               Spacer(Modifier.height(8.dp))
-              Text("Legacy Windows 7, 8 and 8.1: Microsoft has withdrawn public ISO downloads for these retired releases. Check an eligible Volume Licensing or Visual Studio subscription if you have one. Avoid unverified ISO mirrors.", color = Pane.Faint, fontSize = 11.sp)
+              Text("Mirror warning: these community sources are not Microsoft-operated. A filename, uploader name, or ISO9660 check does NOT prove an image is original. Compare SHA-256 against an independently trusted hash for the exact edition, language, build and architecture before use. WinDroid currently checks ISO structure; it does not yet authenticate a mirror's contents.", color = Pane.Faint, fontSize = 11.sp)
+              Spacer(Modifier.height(6.dp))
+              Text("Compatibility: links are a catalogue, not a promise that every image boots. This build's VM engine is ARM64-focused; x86/x64 Windows guests need separate emulation support and may be very slow.", color = Pane.Faint, fontSize = 11.sp)
           }
-          """
+          """""
           if "private fun IsoSources()" not in s:
               s += helper
           p.write_text(s)
