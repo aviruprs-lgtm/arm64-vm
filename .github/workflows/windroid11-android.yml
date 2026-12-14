@@ -428,13 +428,10 @@ jobs:
           from pathlib import Path
           p = Path("app/src/main/java/io/github/jherobred/pane/Setup.kt")
           s = p.read_text()
-          import re
-          needle = re.compile(r"(?m)^(\\s*)error\\?\\.let \\{")
-          match = needle.search(s)
-          if not match:
-              raise SystemExit("Could not locate the setup error panel; refusing to patch an unknown UI.")
-          indent = match.group(1)
-          s = s[:match.start()] + indent + "IsoSources()\\n" + s[match.start():]
+          marker = 'Text("Choose a downloaded .iso file. It will be copied into WinDroid\'s private storage and checked before installation.", color = Pane.Faint, fontSize = 12.sp)'
+          if marker not in s:
+              raise SystemExit("Could not locate ISO picker description; refusing to patch an unknown UI.")
+          s = s.replace(marker, marker + "\\n                          IsoSources()", 1)
 
           helper = r"""
 
