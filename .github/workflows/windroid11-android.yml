@@ -308,23 +308,6 @@ jobs:
               var error by remember { mutableStateOf<String?>(null) }
               var busy by remember { mutableStateOf(false) }
               val scope = rememberCoroutineScope()
-              val isoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                  if (uri != null) scope.launch {
-                      busy = true
-                      error = null
-                      runCatching {
-                          status = "Importing selected Windows ISO"
-                          MicrosoftIso.import(ctx, uri) { copied, total ->
-                              status = if (total > 0) "Copying ISO · %.2f / %.2f GB".format(copied / 1e9, total / 1e9) else "Copying selected ISO"
-                              progress = if (total > 0) copied.toFloat() / total else -1f
-                          }
-                      }.onSuccess { begin(it) }.onFailure {
-                          error = it.message ?: it.toString()
-                          busy = false
-                      }
-                  }
-              }
-
               fun begin(manualIso: File? = null) {
                   if (busy) return
                   busy = true
@@ -360,6 +343,23 @@ jobs:
                           busy = false
                           onStarted()
                       }.onFailure {
+                          error = it.message ?: it.toString()
+                          busy = false
+                      }
+                  }
+              }
+
+              val isoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                  if (uri != null) scope.launch {
+                      busy = true
+                      error = null
+                      runCatching {
+                          status = "Importing selected Windows ISO"
+                          MicrosoftIso.import(ctx, uri) { copied, total ->
+                              status = if (total > 0) "Copying ISO · %.2f / %.2f GB".format(copied / 1e9, total / 1e9) else "Copying selected ISO"
+                              progress = if (total > 0) copied.toFloat() / total else -1f
+                          }
+                      }.onSuccess { begin(it) }.onFailure {
                           error = it.message ?: it.toString()
                           busy = false
                       }
