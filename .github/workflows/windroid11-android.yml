@@ -141,6 +141,33 @@ jobs:
               private const val LINK_PAGE = "6e2a1789-ef16-4f27-a296-74ef7ef5d96b"
               private const val UA = "Mozilla/5.0 (Windows NT 10.0; ARM64; rv:115.0) Gecko/20100101 Firefox/115.0"
 
+              suspend fun import(ctx: Context, uri: android.net.Uri, progress: (Long, Long) -> Unit): File = withContext(Dispatchers.IO) {
+                  val output = File(ctx.filesDir, "windows11-arm64-manual.iso")
+                  val partial = File(ctx.filesDir, "windows11-arm64-manual.iso.part")
+                  val length = ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                  check(length >= 4_000_000_000L) { "The selected file is too small to be a complete Windows 11 ARM64 ISO." }
+                  ctx.contentResolver.openInputStream(uri)?.use { input ->
+                      FileOutputStream(partial).use { out ->
+                          val buffer = ByteArray(1024 * 1024)
+                          var copied = 0L
+                          while (true) {
+                              val n = input.read(buffer)
+                              if (n < 0) break
+                              if (n == 0) continue
+                              out.write(buffer, 0, n)
+                              copied += n
+                              progress(copied, length)
+                          }
+                          out.fd.sync()
+                          check(copied == length || length <= 0L) { "The selected ISO could not be copied completely." }
+                      }
+                  } ?: error("Android could not open the selected file.")
+                  check(validIso(partial)) { "The selected file is not a valid ISO9660 image. Select the Windows 11 ARM64 .iso file." }
+                  if (output.exists()) output.delete()
+                  check(partial.renameTo(output)) { "Could not save the selected ISO." }
+                  output
+              }
+
               suspend fun obtain(ctx: Context, progress: (String, Float) -> Unit): File = withContext(Dispatchers.IO) {
                   val output = File(ctx.filesDir, "windows11-arm64.iso")
                   if (validIso(output)) return@withContext output
@@ -281,8 +308,24 @@ jobs:
               var error by remember { mutableStateOf<String?>(null) }
               var busy by remember { mutableStateOf(false) }
               val scope = rememberCoroutineScope()
+              val isoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                  if (uri != null) scope.launch {
+                      busy = true
+                      error = null
+                      runCatching {
+                          status = "Importing selected Windows ISO"
+                          MicrosoftIso.import(ctx, uri) { copied, total ->
+                              status = if (total > 0) "Copying ISO · %.2f / %.2f GB".format(copied / 1e9, total / 1e9) else "Copying selected ISO"
+                              progress = if (total > 0) copied.toFloat() / total else -1f
+                          }
+                      }.onSuccess { begin(it) }.onFailure {
+                          error = it.message ?: it.toString()
+                          busy = false
+                      }
+                  }
+              }
 
-              fun begin() {
+              fun begin(manualIso: File? = null) {
                   if (busy) return
                   busy = true
                   error = null
@@ -302,7 +345,7 @@ jobs:
                                   (Engine.state.value as? Engine.State.Failed)?.message ?: "QEMU engine installation failed"
                               }
                           }
-                          val iso = MicrosoftIso.obtain(ctx) { label, value ->
+                          val iso = manualIso ?: MicrosoftIso.obtain(ctx) { label, value ->
                               status = label
                               progress = value
                           }
@@ -344,6 +387,15 @@ jobs:
                           Text(status, color = Pane.Ink, fontSize = 15.sp)
                           Spacer(Modifier.height(12.dp))
                           Progress(progress)
+                          Spacer(Modifier.height(16.dp))
+                          GhostButton("Open Microsoft's official ARM64 download page", icon = Glyphs.Open) {
+                              ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.microsoft.com/en-us/software-download/windows11arm64")))
+                          }
+                          Spacer(Modifier.height(10.dp))
+                          PrimaryButton("Select Windows ISO from this device", icon = Glyphs.Disc, enabled = !busy) {
+                              isoPicker.launch(arrayOf("application/octet-stream", "application/x-iso9660-image", "*/*"))
+                          }
+                          Text("Choose a downloaded .iso file. It will be copied into WinDroid's private storage and checked before installation.", color = Pane.Faint, fontSize = 12.sp)
                           error?.let {
                               Spacer(Modifier.height(16.dp))
                               Text(it, color = Pane.Danger, fontSize = 13.sp)
