@@ -421,6 +421,16 @@ jobs:
               raise SystemExit("Could not locate MainActivity initial screen expression")
           p.write_text(s.replace(old, new))
 
+          # Add the x86_64 system emulator so the ARM64 host can TCG-emulate Intel guests.
+          p = Path("app/src/main/java/io/github/jherobred/pane/Engine.kt")
+          s = p.read_text()
+          s = s.replace('private const val VERSION = "3.24.3-1"', 'private const val VERSION = "3.24.3-2-multiarch"')
+          s = s.replace('private val PACKAGES = listOf("qemu-system-aarch64", "qemu-img", "xorriso")',
+                        'private val PACKAGES = listOf("qemu-system-aarch64", "qemu-system-x86_64", "qemu-img", "xorriso")')
+          s = s.replace('check(File(root, "usr/bin/qemu-system-aarch64").exists()) { "QEMU is missing after install" }',
+                        'check(File(root, "usr/bin/qemu-system-aarch64").exists() && File(root, "usr/bin/qemu-system-x86_64").exists()) { "QEMU ARM64/x86_64 binaries are missing" }')
+          p.write_text(s)
+
           PY
       - name: Add official Windows ISO source library
         working-directory: pane-source
