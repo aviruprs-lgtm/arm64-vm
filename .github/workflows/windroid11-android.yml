@@ -121,117 +121,113 @@ jobs:
 
           # Automatic first-run provisioning from Microsoft's official ARM64 ISO service.
           downloader = r'''package io.github.jherobred.pane
-          
+
           import android.content.Context
           import kotlinx.coroutines.Dispatchers
           import kotlinx.coroutines.withContext
-          import org.json.JSONObject
           import java.io.File
           import java.io.FileOutputStream
           import java.io.RandomAccessFile
+          import java.net.CookieManager
+          import java.net.CookiePolicy
+          import java.net.CookieHandler
           import java.net.HttpURLConnection
           import java.net.URL
           import java.util.UUID
-          
+
           object MicrosoftIso {
               private const val PAGE = "https://www.microsoft.com/en-us/software-download/windows11arm64"
-              private const val API = "https://www.microsoft.com/software-download-connector/api/"
-              private const val PROFILE = "606624d44113"
-              private const val EDITION_ID = "2618"
-              private const val UA = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
-          
+              private const val SKU_PAGE = "a8f8f489-4c7f-463a-9ca6-5cff94d8d041"
+              private const val LINK_PAGE = "6e2a1789-ef16-4f27-a296-74ef7ef5d96b"
+              private const val UA = "Mozilla/5.0 (Windows NT 10.0; ARM64; rv:115.0) Gecko/20100101 Firefox/115.0"
+
               suspend fun obtain(ctx: Context, progress: (String, Float) -> Unit): File = withContext(Dispatchers.IO) {
                   val output = File(ctx.filesDir, "windows11-arm64.iso")
                   if (validIso(output)) return@withContext output
                   val partial = File(ctx.filesDir, "windows11-arm64.iso.part")
+                  CookieHandler.setDefault(CookieManager(null, CookiePolicy.ACCEPT_ALL))
                   val session = UUID.randomUUID().toString()
-                  progress("Contacting Microsoft", -1f)
+                  progress("Opening Microsoft's ARM64 download page", -1f)
+                  request(PAGE, PAGE)
                   request("https://vlscppe.microsoft.com/fp/tags?org_id=y6jn8c31&session_id=$session", PAGE)
-                  val query = "profile=$PROFILE&ProductEditionId=$EDITION_ID&SKU=undefined&friendlyFileName=undefined&Locale=en-US&sessionID=$session"
-                  val skuData = JSONObject(request(API + "getskuinformationbyproductedition?$query", PAGE))
-                  val skus = skuData.optJSONArray("Skus") ?: error("Microsoft did not return language options")
-                  var sku: String? = null
-                  for (i in 0 until skus.length()) {
-                      val item = skus.getJSONObject(i)
-                      if (item.optString("LocalizedLanguage").equals("English", true) ||
-                          item.optString("Language").equals("English", true)) {
-                          sku = item.optString("Id").takeIf { it.isNotBlank() }
-                          if (sku != null) break
-                      }
-                  }
-                  val languageSku = sku ?: error("Microsoft did not offer an English ARM64 image")
-                  progress("Requesting official ARM64 download link", -1f)
-                  var direct: String? = null
-                  var lastError = "No ARM64 ISO link returned"
-                  for (attempt in 0 until 3) {
-                      val linkQuery = "profile=$PROFILE&productEditionId=undefined&SKU=$languageSku&friendlyFileName=undefined&Locale=en-US&sessionID=$session"
-                      val json = JSONObject(request(API + "GetProductDownloadLinksBySku?$linkQuery", PAGE))
-                      val options = json.optJSONArray("ProductDownloadOptions")
-                      if (options != null) for (i in 0 until options.length()) {
-                          val candidate = options.getJSONObject(i).optString("Uri")
-                          val u = runCatching { URL(candidate) }.getOrNull()
-                          if (u != null && u.protocol == "https" &&
-                              (u.host == "software.download.prss.microsoft.com" || u.host.endsWith(".microsoft.com")) &&
-                              u.path.endsWith(".iso", true) && u.path.contains("Arm64", true)) {
-                              direct = candidate
-                              break
-                          }
-                      }
-                      if (direct != null) break
-                      lastError = json.optJSONArray("Errors")?.toString() ?: lastError
-                      Thread.sleep(2500)
-                  }
-                  val uri = direct ?: error("Microsoft did not issue an ARM64 download link: $lastError")
-                  progress("Downloading Windows 11 ARM64", -1f)
+                  val base = "https://www.microsoft.com/en-us/api/controls/contentinclude/html"
+                  val skuUrl = "$base?pageId=$SKU_PAGE&host=www.microsoft.com&segments=software-download,windows11arm64&query=&action=getskuinformationbyproductedition&sessionId=$session&productEditionId=2618&SKU=0"
+                  progress("Requesting ARM64 language options", -1f)
+                  val skuBody = request(skuUrl, PAGE)
+                  val skuId = Regex("\"Id\"\\s*:\\s*(\\d+)").find(skuBody)?.groupValues?.get(1)
+                      ?: error("Microsoft returned no ARM64 language SKU: " + skuBody.take(500))
+                  val linkUrl = "$base?pageId=$LINK_PAGE&host=www.microsoft.com&segments=software-download,windows11arm64&query=&action=GetProductDownloadLinksBySku&sessionId=$session&skuId=$skuId"
+                  progress("Requesting signed Microsoft ISO link", -1f)
+                  val linkBody = request(linkUrl, PAGE)
+                  val urls = Regex("https://[^\\\"\\s<>]+?\\.iso(?:\\?[^\\\"\\s<>]*)?", RegexOption.IGNORE_CASE)
+                      .findAll(linkBody).map { it.value.replace("&amp;", "&").replace("\\\\u0026", "&") }.toList()
+                  val uri = urls.firstOrNull { candidate ->
+                      val u = runCatching { URL(candidate) }.getOrNull()
+                      u != null && u.protocol == "https" &&
+                          (u.host == "software.download.prss.microsoft.com" || u.host.endsWith(".microsoft.com")) &&
+                          (u.path.contains("A64", true) || u.path.contains("ARM64", true) || u.path.contains("Arm64", true))
+                  } ?: error("Microsoft returned no recognizable ARM64 ISO URL: " + linkBody.take(700))
+                  progress("Downloading official Windows 11 ARM64 ISO", -1f)
                   download(uri, partial) { done, total ->
                       progress("Downloading Windows 11 · %.2f / %.2f GB".format(done / 1e9, total / 1e9),
                           if (total > 0) done.toFloat() / total else -1f)
                   }
-                  check(validIso(partial)) { "The downloaded file is incomplete or is not a valid ISO image" }
+                  check(validIso(partial)) { "Downloaded image failed ISO9660 validation" }
                   if (output.exists()) output.delete()
                   check(partial.renameTo(output)) { "Could not finalize the Windows ISO" }
                   output
               }
-          
+
               private fun request(address: String, referer: String): String {
                   val c = URL(address).openConnection() as HttpURLConnection
                   try {
                       c.connectTimeout = 30000
                       c.readTimeout = 60000
+                      c.instanceFollowRedirects = true
                       c.setRequestProperty("User-Agent", UA)
-                      c.setRequestProperty("Accept", "application/json, text/html, */*")
+                      c.setRequestProperty("Accept", "text/html,application/json,application/xhtml+xml,*/*")
+                      c.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
                       c.setRequestProperty("Referer", referer)
+                      c.setRequestProperty("X-Requested-With", "XMLHttpRequest")
                       val code = c.responseCode
                       val stream = if (code in 200..299) c.inputStream else c.errorStream
                       val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                      check(code in 200..299) { "Microsoft service returned HTTP $code: ${body.take(250)}" }
+                      check(code in 200..299) { "Microsoft endpoint returned HTTP $code: " + body.take(400) }
                       return body
                   } finally { c.disconnect() }
               }
-          
+
               private fun download(address: String, file: File, onProgress: (Long, Long) -> Unit) {
                   var offset = if (file.exists()) file.length() else 0L
-                  for (attempt in 0 until 4) {
+                  for (attempt in 0 until 5) {
                       val c = URL(address).openConnection() as HttpURLConnection
                       try {
                           c.connectTimeout = 30000
-                          c.readTimeout = 90000
+                          c.readTimeout = 120000
+                          c.instanceFollowRedirects = true
                           c.setRequestProperty("User-Agent", UA)
+                          c.setRequestProperty("Accept", "*/*")
                           if (offset > 0) c.setRequestProperty("Range", "bytes=$offset-")
                           val code = c.responseCode
                           if (offset > 0 && code != HttpURLConnection.HTTP_PARTIAL) {
                               file.delete()
-                              offset = 0
+                              offset = 0L
+                              if (code !in 200..299) error("ISO server returned HTTP $code")
                           } else check(code in 200..299) { "ISO download returned HTTP $code" }
                           val append = offset > 0 && code == HttpURLConnection.HTTP_PARTIAL
+                          if (append) {
+                              val range = c.getHeaderField("Content-Range") ?: ""
+                              check(range.startsWith("bytes $offset-")) { "Invalid resume response: $range" }
+                          }
                           val length = c.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
                           val total = if (append) offset + length else length
                           c.inputStream.use { input ->
                               FileOutputStream(file, append).use { out ->
                                   val buffer = ByteArray(1024 * 1024)
-                                  var count: Int
                                   var done = offset
-                                  while (input.read(buffer).also { count = it } != -1) {
+                                  while (true) {
+                                      val count = input.read(buffer)
+                                      if (count < 0) break
                                       if (count == 0) continue
                                       out.write(buffer, 0, count)
                                       done += count
@@ -243,12 +239,12 @@ jobs:
                           return
                       } catch (e: Exception) {
                           offset = file.length()
-                          if (attempt == 3) throw e
+                          if (attempt == 4) throw e
                           Thread.sleep(1500L * (attempt + 1))
                       } finally { c.disconnect() }
                   }
               }
-          
+
               private fun validIso(file: File): Boolean {
                   if (!file.isFile || file.length() < 4_000_000_000L) return false
                   return runCatching {
@@ -262,6 +258,7 @@ jobs:
               }
           }
           '''
+
           Path("app/src/main/java/io/github/jherobred/pane/MicrosoftIso.kt").write_text(downloader)
 
           p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
