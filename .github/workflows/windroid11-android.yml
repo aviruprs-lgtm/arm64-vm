@@ -48,6 +48,7 @@ jobs:
           versions = Path("gradle/libs.versions.toml")
           v = versions.read_text()
           v = v.replace('composeBom = "2026.09.00"', 'composeBom = "2025.10.00"')
+          v = v.replace('kotlin = "2.4.20"', 'kotlin = "2.5.0"')
           v = v.replace('coreKtx = "1.19.1"', 'coreKtx = "1.16.0"')
           v = v.replace('activityCompose = "1.13.0"', 'activityCompose = "1.10.1"')
           versions.write_text(v)
