@@ -441,7 +441,7 @@ jobs:
           import http.cookiejar, json, os, re, urllib.parse, urllib.request, uuid
           from pathlib import Path
 
-          page = "https://www.microsoft.com/en-us/software-download/windows11arm64"
+          page = "https://www.microsoft.com/en-in/software-download/windows11arm64"
           base = "https://www.microsoft.com/en-us/api/controls/contentinclude/html"
           sku_page = "a8f8f489-4c7f-463a-9ca6-5cff94d8d041"
           link_page = "6e2a1789-ef16-4f27-a296-74ef7ef5d96b"
