@@ -296,6 +296,19 @@ jobs:
           )
           p.write_text(s)
 
+          # Strengthen Windows 11 ARM64 Setup compatibility overrides.
+          # Keep the overrides in windowsPE so they run before the hardware appraiser.
+          s = p.read_text()
+          old_keys = 'val bypass = listOf("BypassTPMCheck", "BypassSecureBootCheck", "BypassRAMCheck", "BypassCPUCheck", "BypassStorageCheck")'
+          new_keys = 'val bypass = listOf("BypassTPMCheck", "BypassSecureBootCheck", "BypassRAMCheck", "BypassCPUCheck", "BypassStorageCheck", "BypassDiskCheck")'
+          assert old_keys in s, "Windows Setup compatibility block changed; refusing an unsafe patch"
+          s = s.replace(old_keys, new_keys, 1)
+          old_run = '<RunSynchronous>$bypass</RunSynchronous>'
+          new_run = '<RunSynchronous>$bypass<RunSynchronousCommand wcm:action="add"><Order>7</Order><Path>reg add HKLM\\SYSTEM\\Setup\\MoSetup /v AllowUpgradesWithUnsupportedTPMOrCPU /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand></RunSynchronous>'
+          assert old_run in s, "Windows PE RunSynchronous block not found"
+          s = s.replace(old_run, new_run, 1)
+          p.write_text(s)
+
           p = Path("app/src/main/java/io/github/jherobred/pane/Setup.kt")
           s = p.read_text()
           a = s.index("@Composable\nfun SetupScreen(")
