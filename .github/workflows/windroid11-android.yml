@@ -413,6 +413,34 @@ jobs:
           p.write_text(s)
 
 
+          # Add a safe, honest RAM cleanup control. Android owns global memory reclamation;
+          # this only asks the WinDroid process to collect its own unreachable Java objects.
+          p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
+          s = p.read_text()
+          marker = '                    Text(if (running) "Shut Windows down to change these." else "Applies the next time Windows starts.", color = Pane.Faint, fontSize = 13.sp)'
+          if marker not in s:
+              raise SystemExit("RAM cleanup insertion point not found; refusing to patch unknown UI.")
+          if "Reclaim app RAM" not in s:
+              s = s.replace(marker, marker + '''
+                      var ramStatus by remember { mutableStateOf("") }
+                      Spacer(Modifier.height(14.dp))
+                      val mem = ActivityManager.MemoryInfo().also { ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
+                      Text("Device memory · %.1f / %.1f GB available".format(mem.availMem / 1e9, mem.totalMem / 1e9), color = Pane.Dim, fontSize = 13.sp)
+                      Spacer(Modifier.height(8.dp))
+                      GhostButton("Reclaim app RAM", icon = Glyphs.Refresh) {
+                          val am = ctx.getSystemService(ActivityManager::class.java)
+                          val before = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.availMem
+                          System.runFinalization()
+                          System.gc()
+                          Runtime.getRuntime().gc()
+                          val after = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.availMem
+                          ramStatus = "Available RAM: %.1f GB before · %.1f GB after".format(before / 1e9, after / 1e9)
+                      }
+                      Text("This requests cleanup of unused WinDroid memory only. Android decides when to reclaim memory from other apps; no app can safely force-clear their RAM. Windows' assigned RAM is not reduced while the VM is running.", color = Pane.Faint, fontSize = 11.sp)
+                      if (ramStatus.isNotBlank()) Text(ramStatus, color = Pane.Accent, fontSize = 12.sp)
+              ''', 1)
+          p.write_text(s)
+
           # Launch directly into provisioning on a clean install; no setup wizard tap.
           p = Path("app/src/main/java/io/github/jherobred/pane/MainActivity.kt")
           s = p.read_text()
