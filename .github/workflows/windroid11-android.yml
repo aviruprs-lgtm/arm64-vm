@@ -527,6 +527,25 @@ jobs:
           mkdir -p dist
           cp "$APK" dist/WinDroid-11-arm64.apk
           sha256sum dist/WinDroid-11-arm64.apk | tee dist/SHA256SUMS.txt
+      - name: Install and launch APK in Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install -r dist/WinDroid-11-arm64.apk
+            adb shell am force-stop com.windroid.eleven || true
+            adb shell monkey -p com.windroid.eleven 1
+            sleep 20
+            adb logcat -d -t 5000 > emulator-logcat.txt
+            if grep -E "FATAL EXCEPTION|Fatal signal" emulator-logcat.txt; then
+              cat emulator-logcat.txt
+              exit 1
+            fi
+            adb shell dumpsys activity activities | grep -q "com.windroid.eleven"
+            echo "APK installed and main activity launched; guest Windows boot is not covered by this smoke test."
       - name: Resolve official Windows 11 ARM64 ISO and create offline bundle
         run: |
           set -euo pipefail
