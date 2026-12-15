@@ -103,7 +103,7 @@ jobs:
               }
           """
           s = s[:start] + new.rstrip() + s[end:]
-          s = s.replace('val tb = if (s.ramMb >= 6144) 512 else 256',
+          s = s.replace('val tb = if (s.ramMb >= 4096) 256 else 128',
                         'val tb = if (s.ramMb >= 4096) 256 else 128')
           s = s.replace('            "powercfg /setactive SCHEME_CURRENT",',
                         '            "powercfg /setactive SCHEME_CURRENT",\n' +
