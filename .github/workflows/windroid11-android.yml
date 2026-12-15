@@ -806,6 +806,7 @@ jobs:
           # Add a visible updater action in the existing settings panel.
           p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
           s = p.read_text()
+          s = s.replace("    val ctx = LocalContext.current\n    AnimatedVisibility(open,", "    val ctx = LocalContext.current\n    val updateScope = rememberCoroutineScope()\n    AnimatedVisibility(open,", 1)
           if "Check for WinDroid updates" not in s:
               s = s.replace('Text("Windows 11 settings", color = Pane.Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)',
                             'Text("Windows 11 settings", color = Pane.Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)\n                    var updateStatus by remember { mutableStateOf("") }\n                    GhostButton("Check for WinDroid updates", icon = Glyphs.Refresh) {\n                        updateScope.launch {\n                            updateStatus = runCatching { WinDroidUpdater.checkAndInstall(ctx) }.getOrElse { "Update failed: " + (it.message ?: "unknown error") }\n                        }\n                    }\n                    if (updateStatus.isNotEmpty()) Text(updateStatus, color = Pane.Dim, fontSize = 12.sp)', 1)
@@ -844,7 +845,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish GitHub update release
-        if: ${{ secrets.WINDROID_DEBUG_KEYSTORE_BASE64 != '' }}
+        env:
+          WINDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.WINDROID_DEBUG_KEYSTORE_BASE64 }}
+        if: ${{ env.WINDROID_DEBUG_KEYSTORE_BASE64 != '' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
