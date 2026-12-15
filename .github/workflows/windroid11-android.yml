@@ -117,11 +117,15 @@ jobs:
           # Remove the generic Windows install key; Setup proceeds without a key.
           p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
           s = p.read_text()
-          import re
-          pattern = r'    enum class Edition\(val label: String, val key: String\) \{.*?^    \}'
-          s, count = re.subn(pattern, '    enum class Edition(val label: String) {\n        HOME("Home"),\n        PRO("Pro"),\n    }', s, count=1, flags=re.MULTILINE | re.DOTALL)
-          if count != 1:
-              raise SystemExit("Could not safely locate Windows edition key declaration.")
+          enum_start = s.index("    enum class Edition(val label: String, val key: String) {")
+          enum_end = s.index("\n    }", enum_start) + len("\n    }")
+          new_enum = "\n".join([
+              "    enum class Edition(val label: String) {",
+              '        HOME("Home"),',
+              '        PRO("Pro"),',
+              "    }",
+          ])
+          s = s[:enum_start] + new_enum + s[enum_end:]
           old_key_xml = '<ProductKey><Key>${edition.key}</Key><WillShowUI>OnError</WillShowUI></ProductKey>'
           if old_key_xml not in s:
               raise SystemExit("Could not safely locate unattended ProductKey XML.")
