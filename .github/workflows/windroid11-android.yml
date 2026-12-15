@@ -118,8 +118,8 @@ jobs:
           p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
           s = p.read_text()
           import re
-          pattern = r'    enum class Edition\\(val label: String, val key: String\\) \\{.*?^    \\}'
-          s, count = re.subn(pattern, '    enum class Edition(val label: String) {\\n        HOME("Home"),\\n        PRO("Pro"),\\n    }', s, count=1, flags=re.MULTILINE | re.DOTALL)
+          pattern = r'    enum class Edition\(val label: String, val key: String\) \{.*?^    \}'
+          s, count = re.subn(pattern, '    enum class Edition(val label: String) {\n        HOME("Home"),\n        PRO("Pro"),\n    }', s, count=1, flags=re.MULTILINE | re.DOTALL)
           if count != 1:
               raise SystemExit("Could not safely locate Windows edition key declaration.")
           old_key_xml = '<ProductKey><Key>${edition.key}</Key><WillShowUI>OnError</WillShowUI></ProductKey>'
