@@ -419,7 +419,7 @@ jobs:
           s = p.read_text()
           for item in ["import android.content.Intent", "import android.provider.Settings"]:
               if item not in s:
-                  s = s.replace("import android.app.ActivityManager", "import android.app.ActivityManager\\n" + item, 1)
+                  s = s.replace("import android.app.ActivityManager", "import android.app.ActivityManager\n" + item, 1)
           marker = '                    Text(if (running) "Shut Windows down to change these." else "Applies the next time Windows starts.", color = Pane.Faint, fontSize = 13.sp)'
           if marker not in s:
               raise SystemExit("Background app manager insertion point not found")
