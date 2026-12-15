@@ -453,7 +453,7 @@ jobs:
                   val kvm = kvmAvailable()
                   val d = dir(ctx).path
                   // TCG translation cache is memory-hungry; use a smaller cache on an 8 GB host.
-                  val tb = if (s.ramMb >= 6144) 512 else 256
+                  val tb = if (s.ramMb >= 4096) 256 else 128
                   val accel = if (kvm) {
                       listOf("-accel", "kvm", "-cpu", "host")
                   } else {
@@ -475,7 +475,7 @@ jobs:
                   val s = settings(ctx)
                   val d = dir(ctx).path
                   // Translated code cache: bigger is faster, but it comes out of the phone's RAM.
-                  val tb = if (s.ramMb >= 6144) 512 else 256
+                  val tb = if (s.ramMb >= 4096) 256 else 128
                   val args = mutableListOf(
                       "qemu-system-aarch64", "-name", "Windows 11",
                       "-M", "virt,gic-version=3",
