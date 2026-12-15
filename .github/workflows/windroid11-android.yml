@@ -114,6 +114,31 @@ jobs:
                         '            "reg add HKCU\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\BackgroundAccessApplications /v GlobalUserDisabled /t REG_DWORD /d 1 /f",')
           p.write_text(s)
 
+          # Do not inject a generic Windows product key. Setup must install without a key.
+          p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
+          s = p.read_text()
+          old_edition = '''    enum class Edition(val label: String, val key: String) {
+        // Microsoft's generic install keys. They pick the edition; they don't activate Windows.
+        HOME("Home", "YTMG3-N6DKC-DKB77-7M9GH-8HVX7"),
+        PRO("Pro", "VK7JG-NPHTM-C97JM-9MPGT-3V66T"),
+    }'''
+          new_edition = '''    enum class Edition(val label: String) {
+        HOME("Home"),
+        PRO("Pro"),
+    }'''
+          if old_edition not in s:
+              raise SystemExit("Expected Windows edition/product-key declaration not found; refusing partial key-removal patch.")
+          s = s.replace(old_edition, new_edition, 1)
+          old_userdata = '<UserData><AcceptEula>true</AcceptEula><ProductKey><Key>${edition.key}</Key><WillShowUI>OnError</WillShowUI></ProductKey></UserData>'
+          new_userdata = '<UserData><AcceptEula>true</AcceptEula></UserData>'
+          if old_userdata not in s:
+              raise SystemExit("Expected unattended ProductKey element not found; refusing partial key-removal patch.")
+          s = s.replace(old_userdata, new_userdata, 1)
+          if "edition.key" in s or "<ProductKey>" in s or "YTMG3-N6DKC-DKB77-7M9GH-8HVX7" in s or "VK7JG-NPHTM-C97JM-9MPGT-3V66T" in s:
+              raise SystemExit("Product-key injection remains in WindowsVm.kt")
+          p.write_text(s)
+          print("Verified: unattended Windows Setup contains no product key.")
+
           p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
           s = p.read_text()
           start = s.index("            val maxRam = (ctx.getSystemService(ActivityManager::class.java).let { am ->")
