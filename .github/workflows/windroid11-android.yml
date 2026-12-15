@@ -1097,6 +1097,52 @@ jobs:
                       Stagger(4) { UsbTransferCard() }""", 1)
           p.write_text(s)
           PY
+      - name: Add dual-mode bootable USB support
+        working-directory: pane-source
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/java/io/github/jherobred/pane
+          cp ../patches/UsbBootModes.kt app/src/main/java/io/github/jherobred/pane/UsbBootModes.kt
+          python3 - <<'PY'
+          from pathlib import Path
+          engine = Path("app/src/main/java/io/github/jherobred/pane/Engine.kt")
+          s = engine.read_text()
+          old = 'private val PACKAGES = listOf("qemu-system-aarch64", "qemu-img", "xorriso")'
+          new = 'private val PACKAGES = listOf("qemu-system-aarch64", "qemu-img", "xorriso", "wimlib")'
+          if old not in s: raise SystemExit("QEMU package list changed; refusing USB media patch")
+          engine.write_text(s.replace(old, new, 1))
+
+          vm = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
+          s = vm.read_text()
+          marker = "        return args\n"
+          addition = '''
+                  // Image-backed virtual USB disks. These are not raw physical USB passthrough.
+                  val usbPrefs = ctx.getSharedPreferences("windows11", Context.MODE_PRIVATE)
+                  listOf("usb-boot", "usb-data").forEach { key ->
+                      val image = usbPrefs.getString(key + ".path", null)?.let(::File)?.takeIf { it.isFile }
+                      if (image != null) {
+                          val id = key.replace("-", "")
+                          val format = usbPrefs.getString(key + ".format", "raw") ?: "raw"
+                          val device = if (key == "usb-boot") "usb-storage,drive=$id,bootindex=1" else "usb-storage,drive=$id"
+                          args += listOf("-device", device, "-drive", "if=none,id=$id,format=$format,file=${image.absolutePath}")
+                      }
+                  }
+          '''
+          if "Image-backed virtual USB disks" not in s:
+              if marker not in s: raise SystemExit("QEMU argument return point missing")
+              s = s.replace(marker, addition + marker, 1)
+          vm.write_text(s)
+
+          home = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
+          s = home.read_text()
+          marker = "            Stagger(4) { UsbTransferCard() }"
+          if "UsbBootModesCard()" not in s:
+              if marker not in s: raise SystemExit("USB transfer card insertion point missing")
+              s = s.replace(marker, marker + """
+                      Spacer(Modifier.height(16.dp))
+                      Stagger(6) { UsbBootModesCard() }""", 1)
+          home.write_text(s)
+          PY
       - name: Configure persistent update signing key (optional until repository secret is added)
         env:
           WINDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.WINDROID_DEBUG_KEYSTORE_BASE64 }}
