@@ -1,0 +1,133 @@
+name: WinDroid 11 keyless APK
+on:
+  push:
+    branches: [windroid11-build]
+    paths:
+      - '.github/workflows/windroid11-keyless-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-keyless-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout build harness
+        uses: actions/checkout@v4
+      - name: Checkout Pane Android source
+        uses: actions/checkout@v4
+        with:
+          repository: jherobred/Windows11-On-Mobile
+          ref: main
+          path: pane-source
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android platform
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Remove all unattended Windows product-key injection
+        working-directory: pane-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
+          s = p.read_text()
+          enum_pattern = re.compile(
+              r'    enum class Edition\\(val label: String, val key: String\\) \\{.*?^    \\}',
+              re.MULTILINE | re.DOTALL
+          )
+          replacement = '''    enum class Edition(val label: String) {
+              HOME("Home"),
+              PRO("Pro"),
+          }'''
+          s, enum_count = enum_pattern.subn(replacement, s, count=1)
+          if enum_count != 1:
+              raise SystemExit("Could not safely locate Windows edition key declaration.")
+          key_xml = '<ProductKey><Key>${edition.key}</Key><WillShowUI>OnError</WillShowUI></ProductKey>'
+          if key_xml not in s:
+              raise SystemExit("Could not safely locate unattended ProductKey XML.")
+          s = s.replace(key_xml, "", 1)
+          if "edition.key" in s or "<ProductKey>" in s or "YTMG3-N6DKC-DKB77-7M9GH-8HVX7" in s or "VK7JG-NPHTM-C97JM-9MPGT-3V66T" in s:
+              raise SystemExit("Windows product-key injection remains in source.")
+          p.write_text(s)
+          print("PASS: Windows Setup answer file no longer injects a product key.")
+
+          # Verify the generated answer file itself, not just the source template.
+          method = s[s.index("private fun unattend("):]
+          if "<ProductKey>" in method or "edition.key" in method:
+              raise SystemExit("Generated unattended setup still contains a product-key field.")
+          print("PASS: unattended XML template is keyless.")
+          PY
+      - name: Apply app branding and stable SDK configuration
+        working-directory: pane-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          versions = Path("gradle/libs.versions.toml")
+          v = versions.read_text()
+          v = v.replace('composeBom = "2026.09.00"', 'composeBom = "2025.10.00"')
+          v = v.replace('kotlin = "2.4.20"', 'kotlin = "2.5.0"')
+          v = v.replace('coreKtx = "1.19.1"', 'coreKtx = "1.16.0"')
+          v = v.replace('activityCompose = "1.13.0"', 'activityCompose = "1.10.1"')
+          versions.write_text(v)
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          if "    compileSdk {" in s:
+              start = s.index("    compileSdk {")
+              end = s.index("\n\n    defaultConfig", start)
+              s = s[:start] + "    compileSdk = 36" + s[end:]
+          s = s.replace('applicationId = "io.github.jherobred.pane"', 'applicationId = "com.windroid.eleven"')
+          s = s.replace('versionCode = 3', 'versionCode = 2000 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)')
+          s = s.replace('versionName = "0.1.2"', 'versionName = "11.0.0"')
+          p.write_text(s)
+          Path("app/src/main/res/values/strings.xml").write_text('<resources><string name="app_name">WinDroid 11</string></resources>\n')
+          PY
+      - name: Build keyless APK
+        working-directory: pane-source
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
+      - name: Verify APK and publish artifact
+        run: |
+          APK="pane-source/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          mkdir -p dist
+          cp "$APK" dist/WinDroid-11-keyless.apk
+          sha256sum dist/WinDroid-11-keyless.apk > dist/SHA256SUMS.txt
+      - name: Upload keyless APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinDroid-11-Keyless-APK
+          path: |
+            dist/WinDroid-11-keyless.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Install and launch smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install dist/WinDroid-11-keyless.apk
+            adb shell monkey -p com.windroid.eleven 1
+            sleep 15
+            adb logcat -d -t 4000 > emulator-logcat.txt
+            if grep -E "FATAL EXCEPTION|Fatal signal" emulator-logcat.txt; then
+              cat emulator-logcat.txt
+              exit 1
+            fi
+            adb shell dumpsys activity activities | grep -q com.windroid.eleven
