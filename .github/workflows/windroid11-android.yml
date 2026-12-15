@@ -146,7 +146,7 @@ jobs:
                   val output = File(ctx.filesDir, "windows11-arm64-manual.iso")
                   val partial = File(ctx.filesDir, "windows11-arm64-manual.iso.part")
                   val length = ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-                  check(length >= 4_000_000_000L) { "The selected file is too small to be a complete Windows 11 ARM64 ISO." }
+                  check(length >= 2_000_000_000L) { "The selected file is under 2 GB. Select a complete Windows ARM64 installation ISO (not an installer stub or archive)." }
                   ctx.contentResolver.openInputStream(uri)?.use { input ->
                       FileOutputStream(partial).use { out ->
                           val buffer = ByteArray(1024 * 1024)
@@ -274,7 +274,7 @@ jobs:
               }
 
               private fun validIso(file: File): Boolean {
-                  if (!file.isFile || file.length() < 4_000_000_000L) return false
+                  if (!file.isFile || file.length() < 2_000_000_000L) return false
                   return runCatching {
                       RandomAccessFile(file, "r").use { raf ->
                           raf.seek(32769)
@@ -501,7 +501,7 @@ jobs:
                   open("https://github.com/ntdevlabs/tiny11builder/releases")
               }
               Spacer(Modifier.height(8.dp))
-              Text("Mirror warning: these community sources are not Microsoft-operated. A filename, uploader name, or ISO9660 check does NOT prove an image is original. Compare SHA-256 against an independently trusted hash for the exact edition, language, build and architecture before use. WinDroid currently checks ISO structure; it does not yet authenticate a mirror's contents.", color = Pane.Faint, fontSize = 11.sp)
+              GhostButton("Tiny11 Builder · create a smaller ARM64 ISO from Microsoft media", icon = Glyphs.Open) {\n                  open("https://github.com/ntdevlabs/tiny11builder/releases")\n              }\n              Text("Tiny11 standard keeps Windows Update, Defender and recovery. Tiny11 Core is smaller but removes servicing and recovery and disables Defender; it is not recommended for a daily desktop. The builder runs on Windows, not Android, and outputs an ISO you can import here.", color = Pane.Faint, fontSize = 11.sp)\n              Text("Mirror warning: these community sources are not Microsoft-operated. A filename, uploader name, or ISO9660 check does NOT prove an image is original. Compare SHA-256 against an independently trusted hash for the exact edition, language, build and architecture before use. WinDroid currently checks ISO structure; it does not yet authenticate a mirror's contents.", color = Pane.Faint, fontSize = 11.sp)
               Spacer(Modifier.height(6.dp))
               Text("Compatibility: links are a catalogue, not a promise that every image boots. This build's VM engine is ARM64-focused; x86/x64 Windows guests need separate emulation support and may be very slow.", color = Pane.Faint, fontSize = 11.sp)
           }
