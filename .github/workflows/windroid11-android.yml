@@ -114,26 +114,18 @@ jobs:
                         '            "reg add HKCU\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\BackgroundAccessApplications /v GlobalUserDisabled /t REG_DWORD /d 1 /f",')
           p.write_text(s)
 
-          # Do not inject a generic Windows product key. Setup must install without a key.
+          # Remove the generic Windows install key; Setup proceeds without a key.
           p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
           s = p.read_text()
-          old_edition = '''    enum class Edition(val label: String, val key: String) {
-        // Microsoft's generic install keys. They pick the edition; they don't activate Windows.
-        HOME("Home", "YTMG3-N6DKC-DKB77-7M9GH-8HVX7"),
-        PRO("Pro", "VK7JG-NPHTM-C97JM-9MPGT-3V66T"),
-    }'''
-          new_edition = '''    enum class Edition(val label: String) {
-        HOME("Home"),
-        PRO("Pro"),
-    }'''
-          if old_edition not in s:
-              raise SystemExit("Expected Windows edition/product-key declaration not found; refusing partial key-removal patch.")
-          s = s.replace(old_edition, new_edition, 1)
-          old_userdata = '<UserData><AcceptEula>true</AcceptEula><ProductKey><Key>${edition.key}</Key><WillShowUI>OnError</WillShowUI></ProductKey></UserData>'
-          new_userdata = '<UserData><AcceptEula>true</AcceptEula></UserData>'
-          if old_userdata not in s:
-              raise SystemExit("Expected unattended ProductKey element not found; refusing partial key-removal patch.")
-          s = s.replace(old_userdata, new_userdata, 1)
+          import re
+          pattern = r'    enum class Edition\\(val label: String, val key: String\\) \\{.*?^    \\}'
+          s, count = re.subn(pattern, '    enum class Edition(val label: String) {\\n        HOME("Home"),\\n        PRO("Pro"),\\n    }', s, count=1, flags=re.MULTILINE | re.DOTALL)
+          if count != 1:
+              raise SystemExit("Could not safely locate Windows edition key declaration.")
+          old_key_xml = '<ProductKey><Key>${edition.key}</Key><WillShowUI>OnError</WillShowUI></ProductKey>'
+          if old_key_xml not in s:
+              raise SystemExit("Could not safely locate unattended ProductKey XML.")
+          s = s.replace(old_key_xml, "", 1)
           if "edition.key" in s or "<ProductKey>" in s or "YTMG3-N6DKC-DKB77-7M9GH-8HVX7" in s or "VK7JG-NPHTM-C97JM-9MPGT-3V66T" in s:
               raise SystemExit("Product-key injection remains in WindowsVm.kt")
           p.write_text(s)
