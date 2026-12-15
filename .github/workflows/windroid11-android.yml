@@ -656,6 +656,13 @@ jobs:
           mkdir -p dist
           cp "$APK" dist/WinDroid-11-arm64.apk
           sha256sum dist/WinDroid-11-arm64.apk | tee dist/SHA256SUMS.txt
+      - name: Upload APK immediately after signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinDroid-11-APK
+          path: dist/WinDroid-11-arm64.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Install and launch APK in Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -753,13 +760,5 @@ jobs:
         with:
           name: WinDroid-11-Offline-Bundle
           path: dist/WinDroid-11-Offline.zip*
-          if-no-files-found: error
-          retention-days: 30
-      - name: Upload APK
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: WinDroid-11-APK
-          path: dist/WinDroid-11-arm64.apk
           if-no-files-found: error
           retention-days: 30
