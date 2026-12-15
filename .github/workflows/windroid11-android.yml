@@ -1214,7 +1214,7 @@ jobs:
               indent + 'if ("\\\"error\\\"" in line) throw IllegalStateException(line)',
               indent + 'if ("\\\"return\\\"" in line) break',
           ]
-          s = "\\n".join(lines) + "\\n"
+          s = "\n".join(lines) + "\n"
           p.write_text(s)
 
           # USB host is optional hardware; devices are discovered at runtime via UsbManager.
