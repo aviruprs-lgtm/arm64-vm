@@ -962,6 +962,141 @@ jobs:
               s = s.replace("@Composable\nprivate fun ElevenTileMini()", card + "\n@Composable\nprivate fun ElevenTileMini()", 1)
           p.write_text(s)
           PY
+      - name: Add USB storage import and ISO export
+        working-directory: pane-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          usb = r'''package io.github.jherobred.pane
+
+          import android.content.Context
+          import android.net.Uri
+          import android.provider.DocumentsContract
+          import android.provider.OpenableColumns
+          import androidx.activity.compose.rememberLauncherForActivityResult
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.compose.foundation.layout.Arrangement
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.Row
+          import androidx.compose.foundation.layout.Spacer
+          import androidx.compose.foundation.layout.fillMaxWidth
+          import androidx.compose.foundation.layout.height
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.foundation.layout.widthIn
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableStateOf
+          import androidx.compose.runtime.remember
+          import androidx.compose.runtime.rememberCoroutineScope
+          import androidx.compose.runtime.setValue
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.launch
+          import kotlinx.coroutines.withContext
+          import java.io.File
+          import java.io.FileOutputStream
+
+          @Composable
+          fun UsbTransferCard() {
+              val ctx = LocalContext.current
+              val scope = rememberCoroutineScope()
+              var folder by remember { mutableStateOf<Uri?>(null) }
+              var status by remember { mutableStateOf("Connect a USB drive with a USB-C OTG adapter, then grant access to its folder.") }
+              val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+                  if (uri != null) {
+                      runCatching { ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                      folder = uri
+                      status = "USB folder selected. You can import files or copy the Windows ISO to it."
+                  }
+              }
+              val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                  if (uri != null) scope.launch {
+                      status = runCatching {
+                          withContext(Dispatchers.IO) {
+                              val name = displayName(ctx, uri).replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "usb-file" }
+                              val dir = File(ctx.filesDir, "usb-imports").apply { mkdirs() }
+                              val target = File(dir, name)
+                              val input = ctx.contentResolver.openInputStream(uri) ?: error("Android could not read this USB file.")
+                              input.use { src -> FileOutputStream(target).use { dst -> src.copyTo(dst, 1024 * 1024); dst.fd.sync() } }
+                              if (target.extension.equals("iso", true)) {
+                                  check(target.length() > 2_000_000_000L) { "The ISO is unexpectedly small; it may be incomplete." }
+                                  java.io.RandomAccessFile(target, "r").use { raf ->
+                                      raf.seek(32769); val sig = ByteArray(5); raf.readFully(sig)
+                                      check(String(sig, Charsets.US_ASCII) == "CD001") { "Invalid ISO9660 descriptor." }
+                                  }
+                              }
+                              "Imported $name (${target.length() / 1024 / 1024} MiB) into app storage."
+                          }
+                      }.getOrElse { "USB import failed: " + (it.message ?: "unknown error") }
+                  }
+              }
+              Column(Modifier.fillMaxWidth().widthIn(max = 620.dp).glass(RoundedCornerShape(24.dp)).padding(18.dp)) {
+                  Text("USB storage", color = Pane.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                  Spacer(Modifier.height(6.dp))
+                  Text("Read files from a USB stick and copy files from WinDroid to it. Connect the drive using a USB-C OTG adapter; Android will ask you to grant folder access.", color = Pane.Dim, fontSize = 12.sp)
+                  Spacer(Modifier.height(12.dp))
+                  Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                      GhostButton("Choose USB folder", icon = Glyphs.Open) { folderPicker.launch(null) }
+                      GhostButton("Read / import file", icon = Glyphs.Refresh) { filePicker.launch(arrayOf("*/*")) }
+                  }
+                  Spacer(Modifier.height(8.dp))
+                  GhostButton("Copy Windows ISO to USB", icon = Glyphs.Open, enabled = folder != null) {
+                      val selectedTree = folder
+                      if (selectedTree == null) status = "Choose the USB folder first."
+                      else scope.launch {
+                          status = runCatching {
+                              withContext(Dispatchers.IO) {
+                                  val prefsPath = ctx.getSharedPreferences("windows11", Context.MODE_PRIVATE).getString("iso", null)
+                                  val candidates = listOfNotNull(prefsPath?.let(::File), File(ctx.filesDir, "windows11-arm64.iso"), File(ctx.filesDir, "windows11-arm64-manual.iso"))
+                                  val source = candidates.firstOrNull { it.isFile && it.length() > 2_000_000_000L }
+                                      ?: error("No complete Windows ISO is stored in WinDroid yet.")
+                                  val parentId = DocumentsContract.getTreeDocumentId(selectedTree)
+                                  val parent = DocumentsContract.buildDocumentUriUsingTree(selectedTree, parentId)
+                                  val outputUri = DocumentsContract.createDocument(ctx.contentResolver, parent, "application/octet-stream", "Windows11-ARM64-${System.currentTimeMillis()}.iso")
+                                      ?: error("USB drive refused to create the ISO file. Check free space and write permissions.")
+                                  try {
+                                      val output = ctx.contentResolver.openOutputStream(outputUri, "w") ?: error("Cannot open USB file for writing.")
+                                      source.inputStream().use { src -> output.use { dst -> src.copyTo(dst, 1024 * 1024); dst.flush() } }
+                                  } catch (e: Exception) {
+                                      runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, outputUri) }
+                                      throw e
+                                  }
+                                  "Copied ${source.name} (${source.length() / 1024 / 1024} MiB) to USB."
+                              }
+                          }.getOrElse { "USB export failed: " + (it.message ?: "unknown error") }
+                      }
+                  }
+                  Spacer(Modifier.height(8.dp))
+                  Text(status, color = Pane.Faint, fontSize = 12.sp)
+                  Spacer(Modifier.height(4.dp))
+                  Text("This copies the .iso as a normal file. It does not create bootable Windows installation media or overwrite the USB drive.", color = Pane.Amber, fontSize = 11.sp)
+              }
+          }
+
+          private fun displayName(ctx: Context, uri: Uri): String {
+              ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                  if (cursor.moveToFirst()) return cursor.getString(0) ?: "usb-file"
+              }
+              return uri.lastPathSegment?.substringAfterLast('/') ?: "usb-file"
+          }
+          '''
+          Path("app/src/main/java/io/github/jherobred/pane/UsbTransfer.kt").write_text(usb)
+          p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
+          s = p.read_text()
+          marker = "            Stagger(3) { DeviceStrip() }"
+          if marker not in s: raise SystemExit("Home screen USB insertion point not found")
+          if "Stagger(4) { UsbTransferCard() }" not in s:
+              s = s.replace(marker, marker + """
+                      Spacer(Modifier.height(16.dp))
+                      Stagger(4) { UsbTransferCard() }""", 1)
+          p.write_text(s)
+          PY
       - name: Configure persistent update signing key (optional until repository secret is added)
         env:
           WINDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.WINDROID_DEBUG_KEYSTORE_BASE64 }}
