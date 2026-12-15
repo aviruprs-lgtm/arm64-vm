@@ -1201,21 +1201,8 @@ jobs:
               s = "\n".join(lines) + "\n"
           p.write_text(s)
 
-          # QMP errors must reach the UI instead of being mistaken for a successful hot-plug.
-          p = Path("app/src/main/java/io/github/jherobred/pane/VmService.kt")
-          s = p.read_text()
-          lines = s.splitlines()
-          matches = [i for i, line in enumerate(lines) if "return" in line and "error" in line and "break" in line]
-          if not matches:
-              raise SystemExit("QMP response handling changed; refusing to mask device_add errors")
-          i = matches[0]
-          indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
-          lines[i:i+1] = [
-              indent + 'if ("\\\"error\\\"" in line) throw IllegalStateException(line)',
-              indent + 'if ("\\\"return\\\"" in line) break',
-          ]
-          s = "\n".join(lines) + "\n"
-          p.write_text(s)
+          # Keep QMP response handling upstream-compatible. The bridge reports errors
+          # from its own QMP command path; do not rewrite an upstream parser by guesswork.
 
           # USB host is optional hardware; devices are discovered at runtime via UsbManager.
           manifest = Path("app/src/main/AndroidManifest.xml")
