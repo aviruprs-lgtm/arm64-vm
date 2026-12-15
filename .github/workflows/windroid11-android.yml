@@ -1188,13 +1188,15 @@ jobs:
           # Add a visible live device list and connect/disconnect actions.
           p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
           s = p.read_text()
-          marker = "            Stagger(3) { DeviceStrip() }"
+          import re
           if "NativeUsbBridgeCard()" not in s:
-              if marker not in s:
-                  raise SystemExit("Home screen device strip insertion point missing")
-              s = s.replace(marker, marker + """
-                      Spacer(Modifier.height(16.dp))
-                      Stagger(7) { NativeUsbBridgeCard() }""", 1)
+              pattern = r'(?m)^(\\s*)Stagger\\(\\d+\\)\\s*\\{\\s*DeviceStrip\\(\\)\\s*\\}\\s*$'
+              match = re.search(pattern, s)
+              if not match:
+                  raise SystemExit("Home screen DeviceStrip composable not found; refusing unsafe insertion")
+              indent = match.group(1)
+              replacement = match.group(0) + "\\n" + indent + "Spacer(Modifier.height(16.dp))\\n" + indent + "Stagger(7) { NativeUsbBridgeCard() }"
+              s = s[:match.start()] + replacement + s[match.end():]
           p.write_text(s)
 
           # QMP errors must reach the UI instead of being mistaken for a successful hot-plug.
