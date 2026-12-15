@@ -911,15 +911,17 @@ jobs:
                   }
               }
 
-              private fun validIso(file: File): Boolean = runCatching {
+              private fun validIso(file: File): Boolean {
                   if (!file.isFile || file.length() < 2_000_000_000L) return false
-                  RandomAccessFile(file, "r").use { raf ->
-                      raf.seek(32769)
-                      val sig = ByteArray(5)
-                      raf.readFully(sig)
-                      String(sig, Charsets.US_ASCII) == "CD001"
-                  }
-              }.getOrDefault(false)
+                  return runCatching {
+                      RandomAccessFile(file, "r").use { raf ->
+                          raf.seek(32769)
+                          val sig = ByteArray(5)
+                          raf.readFully(sig)
+                          String(sig, Charsets.US_ASCII) == "CD001"
+                      }
+                  }.getOrDefault(false)
+              }
           }
           '''
           Path("app/src/main/java/io/github/jherobred/pane/DeviceDiagnostics.kt").write_text(diagnostics)
