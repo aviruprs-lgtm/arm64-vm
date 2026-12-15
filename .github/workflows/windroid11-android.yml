@@ -1161,7 +1161,7 @@ jobs:
           if old not in s:
               raise SystemExit("QEMU package list changed; refusing native USB patch")
           s = s.replace(old, new, 1)
-          marker = '            check(File(root, "usr/bin/qemu-system-aarch64").exists()) { "QEMU is missing after install" }'
+          marker = '            check(File(root, "usr/bin/qemu-system-aarch64").exists() && File(root, "usr/bin/qemu-system-x86_64").exists()) { "QEMU ARM64/x86_64 binaries are missing" }'
           check = marker + '''
                       var hostDeviceSupported = false
                       run(proot(ctx, listOf("qemu-system-aarch64", "-device", "usb-host,help"))) {
