@@ -1290,7 +1290,8 @@ jobs:
       - name: Resolve official Windows 11 ARM64 ISO and create offline bundle
         id: iso_bundle
         if: ${{ always() }}
-        continue-on-error: true\n        run: |
+        continue-on-error: true
+        run: |
           set -euo pipefail
           python3 - <<'PY'
           import hashlib, json, re, urllib.parse, urllib.request
