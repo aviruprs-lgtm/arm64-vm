@@ -826,6 +826,140 @@ jobs:
           p.write_text(s)
           PY
 
+      - name: Add Tab A9+ adaptive profile and Boot Doctor
+        working-directory: pane-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          # A more conservative 8 GB tablet profile: reserve memory for One UI,
+          # Android background services and the VNC renderer.
+          p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
+          s = p.read_text()
+          s = s.replace("totalMb >= 7_000 -> 4096", "totalMb >= 7_000 -> 3072")
+          p.write_text(s)
+
+          diagnostics = r'''package io.github.jherobred.pane
+
+          import android.app.ActivityManager
+          import android.content.Context
+          import android.os.Build
+          import android.os.StatFs
+          import java.io.File
+          import java.io.RandomAccessFile
+
+          /** Read-only diagnostics. Never changes VM disks, firmware, settings or Android state. */
+          object DeviceDiagnostics {
+              fun report(ctx: Context): String {
+                  val am = ctx.getSystemService(ActivityManager::class.java)
+                  val mem = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
+                  val stat = StatFs(ctx.filesDir.path)
+                  val vm = WindowsVm.dir(ctx)
+                  val disk = File(vm, "disk.qcow2")
+                  val isoPath = ctx.getSharedPreferences("windows11", Context.MODE_PRIVATE).getString("iso", null)
+                  val iso = isoPath?.let(::File)
+                  val kvmNode = File("/dev/kvm")
+                  val kvm = runCatching { RandomAccessFile(kvmNode, "rw").use { true } }.getOrDefault(false)
+                  val qemu = File(Engine.root(ctx), "usr/bin/qemu-system-aarch64")
+                  val isoValid = iso?.let(::validIso) ?: false
+                  val qemuLog = File(vm, "qemu.log")
+                  val logTail = if (qemuLog.isFile) runCatching {
+                      qemuLog.readLines().takeLast(80).joinToString("\n")
+                  }.getOrDefault("Unable to read QEMU log") else "(no QEMU log found)"
+                  val accel = File(ctx.filesDir, "qemu-acceleration.txt").takeIf { it.isFile }?.readText()?.trim() ?: "No acceleration record"
+                  val vmState = when (val state = VmService.state.value) {
+                      VmState.Stopped -> "Stopped"
+                      VmState.Starting -> "Starting"
+                      is VmState.Running -> "Running since epoch ms: ${state.since}"
+                      is VmState.Failed -> "Failed: ${state.log}"
+                  }
+                  return buildString {
+                      appendLine("WinDroid 11 — Boot Doctor report")
+                      appendLine("Generated: ${java.time.Instant.now()}")
+                      appendLine()
+                      appendLine("[Device]")
+                      appendLine("Manufacturer/model: ${Build.MANUFACTURER} ${Build.MODEL}")
+                      appendLine("Device/board: ${Build.DEVICE} / ${Build.BOARD}")
+                      appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                      appendLine("ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
+                      appendLine("RAM total: ${mem.totalMem / 1024 / 1024} MiB")
+                      appendLine("RAM available: ${mem.availMem / 1024 / 1024} MiB")
+                      appendLine("Low-memory flag: ${mem.lowMemory}")
+                      appendLine("Storage available: ${stat.availableBytes / 1024 / 1024 / 1024} GiB")
+                      appendLine()
+                      appendLine("[Virtualization and engine]")
+                      appendLine("/dev/kvm exists: ${kvmNode.exists()}")
+                      appendLine("/dev/kvm accessible for read/write: $kvm")
+                      appendLine("QEMU engine installed: ${Engine.isReady(ctx)}")
+                      appendLine("QEMU ARM64 binary exists: ${qemu.isFile}")
+                      appendLine("Acceleration record: $accel")
+                      appendLine("Note: device-node access alone does not prove QEMU can use KVM; a VM launch test is required.")
+                      appendLine()
+                      appendLine("[Windows VM]")
+                      appendLine("VM state: $vmState")
+                      appendLine("Disk exists: ${disk.isFile}")
+                      appendLine("Disk allocated size: ${if (disk.isFile) disk.length() / 1024 / 1024} MiB")
+                      appendLine("ISO selected: ${iso != null}")
+                      appendLine("ISO exists: ${iso?.isFile == true}")
+                      appendLine("ISO size: ${iso?.takeIf { it.isFile }?.length()?.div(1024 * 1024) ?: 0} MiB")
+                      appendLine("ISO9660 descriptor valid: $isoValid")
+                      appendLine("Firmware variables exist: ${File(vm, "vars.fd").isFile}")
+                      appendLine("Setup disc exists: ${File(vm, "setup.iso").isFile}")
+                      appendLine()
+                      appendLine("[Recent QEMU output — last 80 lines]")
+                      appendLine(logTail)
+                  }
+              }
+
+              private fun validIso(file: File): Boolean = runCatching {
+                  if (!file.isFile || file.length() < 2_000_000_000L) return false
+                  RandomAccessFile(file, "r").use { raf ->
+                      raf.seek(32769)
+                      val sig = ByteArray(5)
+                      raf.readFully(sig)
+                      String(sig, Charsets.US_ASCII) == "CD001"
+                  }
+              }.getOrDefault(false)
+          }
+          '''
+          Path("app/src/main/java/io/github/jherobred/pane/DeviceDiagnostics.kt").write_text(diagnostics)
+
+          p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
+          s = p.read_text()
+          for item in ["import android.content.Intent"]:
+              if item not in s:
+                  s = s.replace("import android.app.ActivityManager", "import android.app.ActivityManager\n" + item, 1)
+          if "private fun BootDoctorCard()" not in s:
+              marker = "            Stagger(3) { MemorySaverCard() }"
+              if marker not in s:
+                  raise SystemExit("Memory saver card insertion point missing; refusing UI patch")
+              s = s.replace(marker, marker + """
+                      Spacer(Modifier.height(16.dp))
+                      Stagger(4) { BootDoctorCard() }""", 1)
+              s = s.replace("Stagger(4) { DeviceStrip() }", "Stagger(5) { DeviceStrip() }", 1)
+              card = r'''
+          @Composable
+          private fun BootDoctorCard() {
+              val ctx = LocalContext.current
+              Column(Modifier.fillMaxWidth().widthIn(max = 620.dp).glass(RoundedCornerShape(24.dp)).padding(18.dp)) {
+                  Text("Boot Doctor", color = Pane.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                  Spacer(Modifier.height(6.dp))
+                  Text("Collects device capability, memory, ISO, firmware, virtual disk and recent QEMU log details. Read-only; it does not reset or modify Windows.", color = Pane.Dim, fontSize = 12.sp)
+                  Spacer(Modifier.height(10.dp))
+                  GhostButton("Generate and share diagnostic report", icon = Glyphs.Refresh) {
+                      val send = Intent(Intent.ACTION_SEND).apply {
+                          type = "text/plain"
+                          putExtra(Intent.EXTRA_SUBJECT, "WinDroid 11 Boot Doctor report")
+                          putExtra(Intent.EXTRA_TEXT, DeviceDiagnostics.report(ctx))
+                      }
+                      ctx.startActivity(Intent.createChooser(send, "Share WinDroid diagnostics"))
+                  }
+              }
+          }
+          '''
+              s = s.replace("@Composable\nprivate fun ElevenTileMini()", card + "\n@Composable\nprivate fun ElevenTileMini()", 1)
+          p.write_text(s)
+          PY
       - name: Configure persistent update signing key (optional until repository secret is added)
         env:
           WINDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.WINDROID_DEBUG_KEYSTORE_BASE64 }}
