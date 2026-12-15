@@ -438,7 +438,6 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
           s = p.read_text()
@@ -446,8 +445,7 @@ jobs:
           if anchor not in s:
               raise SystemExit("qemuArgs() not found")
           if "fun preferKvm(ctx: Context)" not in s:
-              s = s.replace(anchor, '''    /** User preference; KVM is attempted only when the device node can be opened. */
-              fun preferKvm(ctx: Context): Boolean = prefs(ctx).getBoolean("prefer_kvm", false)
+              s = s.replace(anchor, '''    fun preferKvm(ctx: Context): Boolean = prefs(ctx).getBoolean("prefer_kvm", false)
               fun setPreferKvm(ctx: Context, enabled: Boolean) {
                   prefs(ctx).edit().putBoolean("prefer_kvm", enabled).apply()
               }
@@ -456,29 +454,23 @@ jobs:
 
           ''' + anchor, 1)
 
-          old = '''        val args = mutableListOf(
-              "qemu-system-aarch64", "-name", "Windows 11",
-              "-M", "virt,gic-version=3",
-              "-accel", "tcg,thread=multi,tb-size=$tb",
-              // pauth-impdef swaps the costly standard pointer-auth cipher for a cheap one under emulation.
-              "-cpu", "max,pauth-impdef=on",'''
-          new = '''        val accelArgs = if (preferKvm(ctx) && kvmDeviceAccessible()) {
-              listOf("-accel", "kvm", "-cpu", "host")
-          } else {
-              listOf("-accel", "tcg,thread=multi,tb-size=$tb", "-cpu", "max,pauth-impdef=on")
-          }
-          File(ctx.filesDir, "qemu-acceleration.txt").writeText(
-              if (preferKvm(ctx) && kvmDeviceAccessible()) "KVM requested; device node is accessible (QEMU must still validate KVM support)"
-              else if (preferKvm(ctx)) "KVM requested but /dev/kvm is unavailable; using TCG"
-              else "KVM preference off; using TCG"
-          )
-          val args = mutableListOf(
-              "qemu-system-aarch64", "-name", "Windows 11",
-              "-M", "virt,gic-version=3",
-              *accelArgs.toTypedArray(),'''
-          if old not in s:
-              raise SystemExit("Could not match QEMU accelerator arguments; source left unchanged")
-          s=s.replace(old,new,1)
+          if "val accelArgs = if (preferKvm(ctx)" not in s:
+              anchor = "        val args = mutableListOf("
+              if anchor not in s:
+                  raise SystemExit("QEMU argument list not found")
+              s = s.replace(anchor, '''        val kvmRequested = preferKvm(ctx) && kvmDeviceAccessible()
+                  val accelArgs = if (kvmRequested) listOf("-accel", "kvm", "-cpu", "host")
+                                  else listOf("-accel", "tcg,thread=multi,tb-size=$tb", "-cpu", "max,pauth-impdef=on")
+                  File(ctx.filesDir, "qemu-acceleration.txt").writeText(
+                      if (kvmRequested) "KVM requested; QEMU must validate support"
+                      else if (preferKvm(ctx)) "KVM unavailable to app; using TCG"
+                      else "KVM preference off; using TCG"
+                  )
+          ''' + anchor, 1)
+              s = s.replace('            "-accel", "tcg,thread=multi,tb-size=$tb",\n', '            *accelArgs.toTypedArray(),\n', 1)
+              s = s.replace('            // pauth-impdef swaps the costly standard pointer-auth cipher for a cheap one under emulation.\n            "-cpu", "max,pauth-impdef=on",\n', '', 1)
+              if '*accelArgs.toTypedArray()' not in s:
+                  raise SystemExit("Could not inject acceleration arguments")
           p.write_text(s)
 
           p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
@@ -487,26 +479,25 @@ jobs:
           if marker not in s:
               raise SystemExit("Settings panel marker not found")
           if "Prefer KVM hardware acceleration" not in s:
-              s=s.replace(marker, marker + '''
-                              var preferKvm by remember { mutableStateOf(WindowsVm.preferKvm(ctx)) }
-                              Spacer(Modifier.height(12.dp))
-                              Row(
-                                  Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp))
-                                      .clickable(enabled = !running) { preferKvm = !preferKvm }
-                                      .padding(14.dp),
-                                  verticalAlignment = Alignment.CenterVertically
-                              ) {
-                                  Column(Modifier.weight(1f)) {
-                                      Text("Prefer KVM hardware acceleration", color = Pane.Ink, fontSize = 14.sp)
-                                      Text(
-                                          if (WindowsVm.kvmDeviceAccessible()) " /dev/kvm is accessible; QEMU will test it at launch."
-                                          else "KVM is not exposed to this app; TCG software emulation will be used.",
-                                          color = Pane.Faint, fontSize = 11.sp
-                                      )
-                                  }
-                                  Text(if (preferKvm) "ON" else "OFF", color = if (preferKvm) Pane.Accent else Pane.Faint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                              }''',1)
-              s=s.replace('if (!running) WindowsVm.save(ctx, s)', 'if (!running) { WindowsVm.save(ctx, s); WindowsVm.setPreferKvm(ctx, preferKvm) }',1)
+              s = s.replace(marker, marker + '''
+                      var preferKvm by remember { mutableStateOf(WindowsVm.preferKvm(ctx)) }
+                      Row(
+                          Modifier.fillMaxWidth().padding(top = 12.dp).glass(RoundedCornerShape(18.dp))
+                              .clickable(enabled = !running) { preferKvm = !preferKvm }
+                              .padding(14.dp),
+                          verticalAlignment = Alignment.CenterVertically
+                      ) {
+                          Column(Modifier.weight(1f)) {
+                              Text("Prefer KVM hardware acceleration", color = Pane.Ink, fontSize = 14.sp)
+                              Text(
+                                  if (WindowsVm.kvmDeviceAccessible()) "/dev/kvm can be opened; QEMU still validates it."
+                                  else "KVM unavailable to this app; TCG software emulation will be used.",
+                                  color = Pane.Faint, fontSize = 11.sp
+                              )
+                          }
+                          Text(if (preferKvm) "ON" else "OFF", color = if (preferKvm) Pane.Accent else Pane.Faint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                      }''', 1)
+              s = s.replace('if (!running) WindowsVm.save(ctx, s)', 'if (!running) { WindowsVm.save(ctx, s); WindowsVm.setPreferKvm(ctx, preferKvm) }', 1)
           p.write_text(s)
           PY
       - name: Add official Windows ISO source library
