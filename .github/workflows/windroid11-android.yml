@@ -433,69 +433,80 @@ jobs:
           p.write_text(s)
 
           PY
-      - name: Add KVM detection and acceleration reporting
+      - name: Add optional KVM acceleration setting
         working-directory: pane-source
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
+
           p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
           s = p.read_text()
-          needle = '    fun qemuArgs(ctx: Context): List<String> {\n        val s = settings(ctx)'
-          replacement = '''    /** KVM is usable only when this app process can open the Android device node. */
-              fun kvmAvailable(): Boolean =
-                  runCatching { File("/dev/kvm").inputStream().use { true } }.getOrDefault(false)
+          anchor = '    fun qemuArgs(ctx: Context): List<String> {'
+          if anchor not in s:
+              raise SystemExit("qemuArgs() not found")
+          if "fun preferKvm(ctx: Context)" not in s:
+              s = s.replace(anchor, '''    /** User preference; KVM is attempted only when the device node can be opened. */
+              fun preferKvm(ctx: Context): Boolean = prefs(ctx).getBoolean("prefer_kvm", false)
+              fun setPreferKvm(ctx: Context, enabled: Boolean) {
+                  prefs(ctx).edit().putBoolean("prefer_kvm", enabled).apply()
+              }
+              fun kvmDeviceAccessible(): Boolean =
+                  runCatching { java.io.RandomAccessFile("/dev/kvm", "rw").use { true } }.getOrDefault(false)
 
-              fun accelerationLabel(): String =
-                  if (kvmAvailable()) "KVM hardware acceleration" else "TCG software emulation"
+          ''' + anchor, 1)
 
-              fun qemuArgs(ctx: Context): List<String> {
-                  val s = settings(ctx)
-                  val kvm = kvmAvailable()
-                  val d = dir(ctx).path
-                  // TCG translation cache is memory-hungry; use a smaller cache on an 8 GB host.
-                  val tb = if (s.ramMb >= 4096) 256 else 128
-                  val accel = if (kvm) {
-                      listOf("-accel", "kvm", "-cpu", "host")
-                  } else {
-                      listOf("-accel", "tcg,thread=multi,tb-size=$tb", "-cpu", "max,pauth-impdef=on")
-                  }
-                  File(ctx.filesDir, "qemu-acceleration.txt").writeText(
-                      if (kvm) "KVM hardware acceleration" else "TCG software emulation (KVM device unavailable)"
-                  )
-                  val args = mutableListOf(
-                      "qemu-system-aarch64", "-name", "Windows 11",
-                      "-M", "virt,gic-version=3",
-                      *accel.toTypedArray(),
-                      "-smp", "${s.cpus}", "-m", "${s.ramMb}M",'''
-          if needle not in s:
-              raise SystemExit("Could not locate qemuArgs() signature")
-          start=s.index(needle)
-          # Replace the function's opening block and the old fixed accel/cpu entries.
-          old_head='''    fun qemuArgs(ctx: Context): List<String> {
-                  val s = settings(ctx)
-                  val d = dir(ctx).path
-                  // Translated code cache: bigger is faster, but it comes out of the phone's RAM.
-                  val tb = if (s.ramMb >= 4096) 256 else 128
-                  val args = mutableListOf(
-                      "qemu-system-aarch64", "-name", "Windows 11",
-                      "-M", "virt,gic-version=3",
-                      "-accel", "tcg,thread=multi,tb-size=$tb",
-                      // pauth-impdef swaps the costly standard pointer-auth cipher for a cheap one under emulation.
-                      "-cpu", "max,pauth-impdef=on",
-                      "-smp", "${s.cpus}", "-m", "${s.ramMb}M",'''
-          if old_head not in s:
-              raise SystemExit("QEMU acceleration block differs from expected source; refusing unsafe patch")
-          s=s.replace(old_head,replacement,1)
+          old = '''        val args = mutableListOf(
+              "qemu-system-aarch64", "-name", "Windows 11",
+              "-M", "virt,gic-version=3",
+              "-accel", "tcg,thread=multi,tb-size=$tb",
+              // pauth-impdef swaps the costly standard pointer-auth cipher for a cheap one under emulation.
+              "-cpu", "max,pauth-impdef=on",'''
+          new = '''        val accelArgs = if (preferKvm(ctx) && kvmDeviceAccessible()) {
+              listOf("-accel", "kvm", "-cpu", "host")
+          } else {
+              listOf("-accel", "tcg,thread=multi,tb-size=$tb", "-cpu", "max,pauth-impdef=on")
+          }
+          File(ctx.filesDir, "qemu-acceleration.txt").writeText(
+              if (preferKvm(ctx) && kvmDeviceAccessible()) "KVM requested; device node is accessible (QEMU must still validate KVM support)"
+              else if (preferKvm(ctx)) "KVM requested but /dev/kvm is unavailable; using TCG"
+              else "KVM preference off; using TCG"
+          )
+          val args = mutableListOf(
+              "qemu-system-aarch64", "-name", "Windows 11",
+              "-M", "virt,gic-version=3",
+              *accelArgs.toTypedArray(),'''
+          if old not in s:
+              raise SystemExit("Could not match QEMU accelerator arguments; source left unchanged")
+          s=s.replace(old,new,1)
           p.write_text(s)
 
           p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
           s = p.read_text()
-          marker='''                    Text(if (running) "Shut Windows down to change these." else "Applies the next time Windows starts.", color = Pane.Faint, fontSize = 13.sp)'''
+          marker = '                    Text(if (running) "Shut Windows down to change these." else "Applies the next time Windows starts.", color = Pane.Faint, fontSize = 13.sp)'
           if marker not in s:
-              raise SystemExit("Could not locate settings explanatory text")
-          s=s.replace(marker, marker + '''
-                              Text("Acceleration: ${WindowsVm.accelerationLabel()}", color = Pane.Accent, fontSize = 13.sp)
-                              Text("KVM is used only when Android grants this app access to /dev/kvm. Otherwise QEMU falls back to software emulation (TCG).", color = Pane.Faint, fontSize = 11.sp)''',1)
+              raise SystemExit("Settings panel marker not found")
+          if "Prefer KVM hardware acceleration" not in s:
+              s=s.replace(marker, marker + '''
+                              var preferKvm by remember { mutableStateOf(WindowsVm.preferKvm(ctx)) }
+                              Spacer(Modifier.height(12.dp))
+                              Row(
+                                  Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp))
+                                      .clickable(enabled = !running) { preferKvm = !preferKvm }
+                                      .padding(14.dp),
+                                  verticalAlignment = Alignment.CenterVertically
+                              ) {
+                                  Column(Modifier.weight(1f)) {
+                                      Text("Prefer KVM hardware acceleration", color = Pane.Ink, fontSize = 14.sp)
+                                      Text(
+                                          if (WindowsVm.kvmDeviceAccessible()) " /dev/kvm is accessible; QEMU will test it at launch."
+                                          else "KVM is not exposed to this app; TCG software emulation will be used.",
+                                          color = Pane.Faint, fontSize = 11.sp
+                                      )
+                                  }
+                                  Text(if (preferKvm) "ON" else "OFF", color = if (preferKvm) Pane.Accent else Pane.Faint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                              }''',1)
+              s=s.replace('if (!running) WindowsVm.save(ctx, s)', 'if (!running) { WindowsVm.save(ctx, s); WindowsVm.setPreferKvm(ctx, preferKvm) }',1)
           p.write_text(s)
           PY
       - name: Add official Windows ISO source library
