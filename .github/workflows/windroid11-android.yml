@@ -1144,6 +1144,79 @@ jobs:
                       Stagger(6) { UsbBootModesCard() }""", 1)
           home.write_text(s)
           PY
+      - name: Add native Android USB device bridge
+        working-directory: pane-source
+        run: |
+          set -euo pipefail
+          cp ../patches/NativeUsbBridge.kt app/src/main/java/io/github/jherobred/pane/NativeUsbBridge.kt
+          python3 - <<'PY'
+          from pathlib import Path
+
+          # Install libusb explicitly and invalidate old Alpine roots so the host-device backend is present.
+          p = Path("app/src/main/java/io/github/jherobred/pane/Engine.kt")
+          s = p.read_text()
+          s = s.replace('private const val VERSION = "3.24.3-3-usb"', 'private const val VERSION = "3.24.3-4-native-usb"')
+          old = '"qemu-system-aarch64", "qemu-system-x86_64", "qemu-img", "xorriso", "wimlib"'
+          new = '"qemu-system-aarch64", "qemu-system-x86_64", "qemu-img", "xorriso", "wimlib", "libusb"'
+          if old not in s:
+              raise SystemExit("QEMU package list changed; refusing native USB patch")
+          s = s.replace(old, new, 1)
+          marker = '            check(File(root, "usr/bin/qemu-system-aarch64").exists()) { "QEMU is missing after install" }'
+          check = marker + '''
+                      var hostDeviceSupported = false
+                      run(proot(ctx, listOf("qemu-system-aarch64", "-device", "usb-host,help"))) {
+                          if ("hostdevice" in it) hostDeviceSupported = true
+                      }
+                      check(hostDeviceSupported) { "This QEMU/libusb build lacks usb-host hostdevice descriptor support." }'''
+          if marker not in s:
+              raise SystemExit("QEMU install verification point missing")
+          s = s.replace(marker, check, 1)
+          p.write_text(s)
+
+          # QEMU receives the Android UsbDeviceConnection FD through procfs. The connection remains open
+          # in NativeUsbBridge for the lifetime of the guest device.
+          p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
+          s = p.read_text()
+          marker = "        return args"
+          if "NativeUsbBridge.qemuDeviceArgs()" not in s:
+              if marker not in s:
+                  raise SystemExit("WindowsVm QEMU argument return point missing")
+              s = s.replace(marker, "        args += NativeUsbBridge.qemuDeviceArgs()\n" + marker, 1)
+          p.write_text(s)
+
+          # Add a visible live device list and connect/disconnect actions.
+          p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
+          s = p.read_text()
+          marker = "            Stagger(3) { DeviceStrip() }"
+          if "NativeUsbBridgeCard()" not in s:
+              if marker not in s:
+                  raise SystemExit("Home screen device strip insertion point missing")
+              s = s.replace(marker, marker + """
+                      Spacer(Modifier.height(16.dp))
+                      Stagger(7) { NativeUsbBridgeCard() }""", 1)
+          p.write_text(s)
+
+          # QMP errors must reach the UI instead of being mistaken for a successful hot-plug.
+          p = Path("app/src/main/java/io/github/jherobred/pane/VmService.kt")
+          s = p.read_text()
+          old = '                        if ("\\\"return\\\"" in line || "\\\"error\\\"" in line) break'
+          new = '''                        if ("\\\"error\\\"" in line) throw IllegalStateException(line)
+                        if ("\\\"return\\\"" in line) break'''
+          if old not in s:
+              raise SystemExit("QMP response handling changed; refusing to mask device_add errors")
+          s = s.replace(old, new, 1)
+          p.write_text(s)
+
+          # USB host is optional hardware; devices are discovered at runtime via UsbManager.
+          manifest = Path("app/src/main/AndroidManifest.xml")
+          m = manifest.read_text()
+          feature = '<uses-feature android:name="android.hardware.usb.host" android:required="false" />'
+          if feature not in m:
+              m = m.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
+                            '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    ' + feature, 1)
+          manifest.write_text(m)
+          PY
+
       - name: Configure persistent update signing key (optional until repository secret is added)
         env:
           WINDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.WINDROID_DEBUG_KEYSTORE_BASE64 }}
