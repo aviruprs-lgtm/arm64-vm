@@ -1205,6 +1205,8 @@ jobs:
             adb shell dumpsys activity activities | grep -q "com.windroid.eleven"
             echo "APK installed and main activity launched; guest Windows boot is not covered by this smoke test."
       - name: Resolve official Windows 11 ARM64 ISO and create offline bundle
+        id: iso_bundle
+        if: ${{ always() }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -1214,7 +1216,7 @@ jobs:
           # MSDL is used only as a link resolver. The ISO bytes are downloaded
           # directly from Microsoft's signed CDN URL; no ISO is proxied by MSDL.
           api = "https://api.msdl.tech-latest.com"
-          product_id = "3816"  # Windows 11 26H2 ARM64
+          product_id = "3816"  # Windows 11 26H2 ARM64, official Microsoft ARM64 product ID
           headers = {"User-Agent": "WinDroid-build/1.0", "Accept": "application/json"}
 
           def get_json(url):
@@ -1262,25 +1264,31 @@ jobs:
                   done += len(chunk)
                   print(f"ISO download: {done/1e9:.2f} GB" + (f" / {total/1e9:.2f} GB" if total else ""), flush=True)
 
-          if done < 1_500_000_000:
-              raise SystemExit(f"ISO is unexpectedly small: {done} bytes")
+          if done < 7_500_000_000:
+              raise SystemExit(f"ISO is unexpectedly small for Windows 11 26H2 ARM64: {done} bytes")
           with out.open("rb") as image:
               image.seek(32769)
               if image.read(5) != b"CD001":
                   raise SystemExit("Downloaded file failed ISO9660 validation")
           sha = digest.hexdigest()
+          expected_sha = "8992f2d2cfd2fa647e579e9eb31fc21f34da8333c29b6170fde17d2ed6623e9c"
+          if sha.lower() != expected_sha:
+              raise SystemExit(f"SHA-256 mismatch: expected official Microsoft English ARM64 hash {expected_sha}, got {sha}")
           with Path("dist/SHA256SUMS.txt").open("a") as sums:
               sums.write(f"{sha}  Windows11-ARM64.iso\\n")
           print(f"Validated ISO: {done} bytes; SHA-256: {sha}")
           PY
           test -s dist/WinDroid-11-arm64.apk
-          cd dist
-          zip -0 -q WinDroid-11-Offline.zip WinDroid-11-arm64.apk Windows11-ARM64.iso SHA256SUMS.txt
-          sha256sum WinDroid-11-Offline.zip | tee WinDroid-11-Offline.zip.sha256
+          echo "Offline bundle inputs validated; the artifact uploader will package the APK, ISO and checksums without creating a second 8+ GB copy on the runner."
       - name: Upload self-contained offline bundle
+        if: ${{ always() && steps.iso_bundle.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: WinDroid-11-Offline-Bundle
-          path: dist/WinDroid-11-Offline.zip*
+          path: |
+            dist/WinDroid-11-arm64.apk
+            dist/Windows11-ARM64.iso
+            dist/SHA256SUMS.txt
+          compression-level: 0
           if-no-files-found: error
           retention-days: 30
