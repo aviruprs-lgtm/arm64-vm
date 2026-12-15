@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -58,7 +58,7 @@ jobs:
           end = s.index("\n\n    defaultConfig", start)
           s = s[:start] + "    compileSdk = 36" + s[end:]
           s = s.replace('applicationId = "io.github.jherobred.pane"', 'applicationId = "com.windroid.eleven"')
-          s = s.replace('versionCode = 3', 'versionCode = 110')
+          s = s.replace('versionCode = 3', 'versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)')
           s = s.replace('versionName = "0.1.2"', 'versionName = "11.0.0"')
           p.write_text(s)
           Path("app/src/main/res/values/strings.xml").write_text(
@@ -643,6 +643,186 @@ jobs:
               raise SystemExit("Unexpected hibernation command in upstream WindowsVm.kt; inspect before patching.")
           p.write_text(s)
           PY
+      - name: Add Windows debloat, RAM saver and GitHub updater
+        working-directory: pane-source
+        env:
+          WINDROID_REPO: aviruprs-lgtm/arm64-vm
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, json
+
+          # A safe first-logon lean profile: remove selected consumer apps and
+          # disable nonessential VM services while retaining Defender, Store,
+          # Windows Update, networking, servicing and recovery.
+          p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
+          s = p.read_text()
+          marker = '"powercfg /setactive SCHEME_CURRENT",'
+          if marker not in s:
+              raise SystemExit("Could not locate first-logon command list for debloat profile")
+          ps = r"""
+          $names='BingNews|BingWeather|GetHelp|Getstarted|MicrosoftOfficeHub|MicrosoftSolitaireCollection|People|PowerAutomateDesktop|SkypeApp|Teams|Todos|YourPhone|ZuneMusic|ZuneVideo|Xbox|GamingApp|Clipchamp|DevHome|Copilot|WindowsFeedbackHub|WindowsMaps'
+          Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -match $names } | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue
+          Get-AppxPackage -AllUsers | Where-Object { $_.Name -match $names } | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue
+          foreach($n in @('SysMain','DiagTrack','MapsBroker','XblAuthManager','XblGameSave','XboxNetApiSvc')) { $svc=Get-Service $n -ErrorAction SilentlyContinue; if($svc){ Stop-Service $n -Force -ErrorAction SilentlyContinue; Set-Service $n -StartupType Disabled -ErrorAction SilentlyContinue } }
+          New-Item -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' -Force | Out-Null
+          Set-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' -Name AllowNewsAndInterests -Type DWord -Value 0
+          Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects' -Name VisualFXSetting -Type DWord -Value 2
+          Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name EnableTransparency -Type DWord -Value 0
+          Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications' -Name GlobalUserDisabled -Type DWord -Value 1
+          """
+          encoded = base64.b64encode(ps.encode("utf-16le")).decode()
+          command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded
+          s = s.replace(marker, marker + "\n            " + json.dumps(command) + ",", 1)
+          p.write_text(s)
+
+          # Add a visible live RAM monitor and manual no-root memory-reclaim route.
+          p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
+          s = p.read_text()
+          if "private fun MemorySaverCard()" not in s:
+              s = s.replace("            Spacer(Modifier.height(20.dp))\n            Stagger(3) { DeviceStrip() }",
+                            "            Spacer(Modifier.height(16.dp))\n            Stagger(3) { MemorySaverCard() }\n            Spacer(Modifier.height(16.dp))\n            Stagger(4) { DeviceStrip() }", 1)
+              card = r'''
+          @Composable
+          private fun MemorySaverCard() {
+              val ctx = LocalContext.current
+              val memory by produceState(ActivityManager.MemoryInfo().also {
+                  ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(it)
+              }) {
+                  while (true) {
+                      value = ActivityManager.MemoryInfo().also {
+                          ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(it)
+                      }
+                      delay(5000)
+                  }
+              }
+              val free = memory.availMem / 1e9
+              val total = memory.totalMem / 1e9
+              Column(Modifier.fillMaxWidth().widthIn(max = 620.dp).glass(RoundedCornerShape(24.dp)).padding(18.dp)) {
+                  Text("Android memory saver", color = Pane.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                  Spacer(Modifier.height(6.dp))
+                  Text("%.2f GB available of %.2f GB".format(free, total), color = Pane.Dim, fontSize = 14.sp)
+                  Spacer(Modifier.height(10.dp))
+                  GhostButton("Free memory · Open Android app manager", icon = Glyphs.Open) {
+                      ctx.startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
+                  }
+                  Text("Stop only nonessential apps manually. Android does not allow WinDroid to force-stop other apps without privileged access. Never stop system, launcher, keyboard, security or connectivity apps.", color = Pane.Faint, fontSize = 11.sp)
+              }
+          }
+          '''
+              s = s.replace("@Composable\nprivate fun ElevenTileMini()", card + "\n@Composable\nprivate fun ElevenTileMini()", 1)
+          for item in ["import android.content.Intent", "import android.provider.Settings", "import androidx.compose.foundation.shape.RoundedCornerShape"]:
+              if item not in s:
+                  s = s.replace("import android.app.ActivityManager", "import android.app.ActivityManager\n" + item, 1)
+          p.write_text(s)
+
+          # Add GitHub Releases updater. Android's PackageInstaller presents the
+          # confirmation UI; the app never silently installs an APK.
+          updater = r'''package io.github.jherobred.pane
+
+          import android.app.PendingIntent
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.PackageInstaller
+          import android.os.Build
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.withContext
+          import org.json.JSONObject
+          import java.net.HttpURLConnection
+          import java.net.URL
+
+          object WinDroidUpdater {
+              private const val API = "https://api.github.com/repos/aviruprs-lgtm/arm64-vm/releases/latest"
+
+              suspend fun checkAndInstall(ctx: Context): String = withContext(Dispatchers.IO) {
+                  val connection = URL(API).openConnection() as HttpURLConnection
+                  val release = try {
+                      connection.setRequestProperty("Accept", "application/vnd.github+json")
+                      connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                      connection.setRequestProperty("User-Agent", "WinDroid-11")
+                      connection.connectTimeout = 20000
+                      connection.readTimeout = 30000
+                      check(connection.responseCode == 200) { "GitHub release check failed: HTTP " + connection.responseCode }
+                      JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                  } finally { connection.disconnect() }
+                  val tag = release.optString("tag_name").removePrefix("v")
+                  val run = tag.toLongOrNull() ?: error("Latest GitHub release has an invalid version tag.")
+                  val remoteCode = 1000L + run
+                  val installed = if (Build.VERSION.SDK_INT >= 28)
+                      ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode
+                  else @Suppress("DEPRECATION") ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionCode.toLong()
+                  if (remoteCode <= installed) return@withContext "WinDroid 11 is up to date."
+                  val assets = release.getJSONArray("assets")
+                  var downloadUrl: String? = null
+                  for (i in 0 until assets.length()) {
+                      val asset = assets.getJSONObject(i)
+                      if (asset.optString("name") == "WinDroid-11-arm64.apk") {
+                          downloadUrl = asset.optString("browser_download_url")
+                          break
+                      }
+                  }
+                  val uri = downloadUrl ?: error("The GitHub release has no APK asset.")
+                  val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                  params.setAppPackageName(ctx.packageName)
+                  val installer = ctx.packageManager.packageInstaller
+                  val id = installer.createSession(params)
+                  try {
+                      installer.openSession(id).use { session ->
+                          val c = URL(uri).openConnection() as HttpURLConnection
+                          try {
+                              c.setRequestProperty("User-Agent", "WinDroid-11")
+                              c.connectTimeout = 20000
+                              c.readTimeout = 120000
+                              check(c.responseCode == 200) { "APK download failed: HTTP " + c.responseCode }
+                              c.inputStream.use { input ->
+                                  session.openWrite("windroid-update.apk", 0, -1).use { output ->
+                                      input.copyTo(output, 1024 * 1024)
+                                      session.fsync(output)
+                                  }
+                              }
+                          } finally { c.disconnect() }
+                          val intent = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                          val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                          val pending = PendingIntent.getActivity(ctx, 7311, intent, flags)
+                          session.commit(pending.intentSender)
+                      }
+                  } catch (e: Exception) {
+                      runCatching { installer.abandonSession(id) }
+                      throw e
+                  }
+                  "Update downloaded. Android will ask you to confirm installation."
+              }
+          }
+          '''
+          Path("app/src/main/java/io/github/jherobred/pane/WinDroidUpdater.kt").write_text(updater)
+
+          manifest = Path("app/src/main/AndroidManifest.xml")
+          m = manifest.read_text()
+          if "android.permission.REQUEST_INSTALL_PACKAGES" not in m:
+              m = m.replace('<uses-permission android:name="android.permission.INTERNET" />',
+                            '<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />', 1)
+          manifest.write_text(m)
+
+          # Add a visible updater action in the existing settings panel.
+          p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
+          s = p.read_text()
+          if "Check for WinDroid updates" not in s:
+              s = s.replace('Text("Windows 11 settings", color = Pane.Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)',
+                            'Text("Windows 11 settings", color = Pane.Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)\n                    var updateStatus by remember { mutableStateOf("") }\n                    GhostButton("Check for WinDroid updates", icon = Glyphs.Refresh) {\n                        kotlinx.coroutines.MainScope().launch {\n                            updateStatus = runCatching { WinDroidUpdater.checkAndInstall(ctx) }.getOrElse { "Update failed: " + (it.message ?: "unknown error") }\n                        }\n                    }\n                    if (updateStatus.isNotEmpty()) Text(updateStatus, color = Pane.Dim, fontSize = 12.sp)', 1)
+          p.write_text(s)
+          PY
+
+      - name: Configure persistent update signing key (optional until repository secret is added)
+        env:
+          WINDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.WINDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$WINDROID_DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p "$HOME/.android"
+            echo "$WINDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+            echo "Persistent Android signing key configured."
+          else
+            echo "::warning::WINDROID_DEBUG_KEYSTORE_BASE64 is not configured; this APK will use an ephemeral runner debug key and cannot receive signature-compatible OTA updates."
+          fi
       - name: Build signed debug APK
         working-directory: pane-source
         run: |
@@ -663,6 +843,14 @@ jobs:
           path: dist/WinDroid-11-arm64.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Publish GitHub update release
+        if: ${{ secrets.WINDROID_DEBUG_KEYSTORE_BASE64 != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: WinDroid 11 build ${{ github.run_number }}
+          files: dist/WinDroid-11-arm64.apk
+          generate_release_notes: true
       - name: Install and launch APK in Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
