@@ -1089,9 +1089,9 @@ jobs:
           Path("app/src/main/java/io/github/jherobred/pane/UsbTransfer.kt").write_text(usb)
           p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
           s = p.read_text()
-          marker = "            Stagger(3) { DeviceStrip() }"
+          marker = "            Stagger(5) { DeviceStrip() }"
           if marker not in s: raise SystemExit("Home screen USB insertion point not found")
-          if "Stagger(4) { UsbTransferCard() }" not in s:
+          if "Stagger(6) { UsbTransferCard() }" not in s:
               s = s.replace(marker, marker + """
                       Spacer(Modifier.height(16.dp))
                       Stagger(4) { UsbTransferCard() }""", 1)
