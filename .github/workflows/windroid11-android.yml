@@ -360,7 +360,7 @@ jobs:
                               status = if (total > 0) "Copying ISO · %.2f / %.2f GB".format(copied / 1e9, total / 1e9) else "Copying selected ISO"
                               progress = if (total > 0) copied.toFloat() / total else -1f
                           }
-                      }.onSuccess { begin(it) }.onFailure {
+                      }.onSuccess { busy = false; begin(it) }.onFailure {
                           error = it.message ?: it.toString()
                           busy = false
                       }
@@ -603,9 +603,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Upload APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: WinDroid-11-APK
-          path: dist/*
+          path: dist/WinDroid-11-arm64.apk
           if-no-files-found: error
           retention-days: 30
