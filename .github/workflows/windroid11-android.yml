@@ -107,7 +107,7 @@ jobs:
                         'val tb = if (s.ramMb >= 4096) 256 else 128')
           s = s.replace('            "powercfg /setactive SCHEME_CURRENT",',
                         '            "powercfg /setactive SCHEME_CURRENT",\n' +
-                        '            "powercfg /hibernate off",\n' +
+                        '            "powercfg /hibernate on",\n            "powercfg /h /type reduced",\n            "reg add HKLM\\\\SOFTWARE\\\\Policies\\\\Microsoft\\\\Dsh /v AllowNewsAndInterests /t REG_DWORD /d 0 /f",\n' +
                         '            "reg add HKCU\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\VisualEffects /v VisualFXSetting /t REG_DWORD /d 2 /f",\n' +
                         '            "reg add HKCU\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Themes\\\\Personalize /v EnableTransparency /t REG_DWORD /d 0 /f",\n' +
                         '            "reg add HKCU\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\BackgroundAccessApplications /v GlobalUserDisabled /t REG_DWORD /d 1 /f",')
@@ -579,6 +579,43 @@ jobs:
           """
           if "private fun IsoSources()" not in s:
               s += helper
+          p.write_text(s)
+          PY
+      - name: Apply conservative Windows boot optimisations
+        working-directory: pane-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
+          s = p.read_text()
+          old = """        iso(ctx)?.let {
+                      args += listOf("-device", "usb-storage,drive=install", "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=\u0024{it.path}")
+                  }
+                  if (File(d, "setup.iso").exists()) {
+                      args += listOf("-device", "usb-storage,drive=setup", "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=\u0024d/setup.iso")
+                  }"""
+          new = """        // Keep installation media attached only until the user confirms Windows is installed.
+                  // Removing both virtual USB optical drives avoids needless UEFI device probing on later boots.
+                  if (!isInstalled(ctx)) {
+                      iso(ctx)?.let {
+                          args += listOf("-device", "usb-storage,drive=install", "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=\u0024{it.path}")
+                      }
+                      if (File(d, "setup.iso").exists()) {
+                          args += listOf("-device", "usb-storage,drive=setup", "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=\u0024d/setup.iso")
+                      }
+                  }"""
+          if old not in s:
+              raise SystemExit("Optical-drive block did not match upstream source; refusing unsafe edit.")
+          s = s.replace(old, new, 1)
+          p.write_text(s)
+
+          # Make the Windows first-logon profile retain Fast Startup (hybrid boot).
+          # The earlier profile disabled hibernation, which also disables Fast Startup.
+          p = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
+          s = p.read_text()
+          if "powercfg /hibernate off" in s:
+              raise SystemExit("Unexpected hibernation command in upstream WindowsVm.kt; inspect before patching.")
           p.write_text(s)
           PY
       - name: Build signed debug APK
