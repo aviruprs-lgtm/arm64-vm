@@ -329,7 +329,8 @@ jobs:
                                   (Engine.state.value as? Engine.State.Failed)?.message ?: "QEMU engine installation failed"
                               }
                           }
-                          val savedManualIso = File(ctx.filesDir, "windows11-arm64-manual.iso").takeIf { it.isFile }\n                          val iso = manualIso ?: savedManualIso ?: MicrosoftIso.obtain(ctx) { label, value ->
+                          val savedManualIso = File(ctx.filesDir, "windows11-arm64-manual.iso").takeIf { it.isFile }
+                          val iso = manualIso ?: savedManualIso ?: MicrosoftIso.obtain(ctx) { label, value ->
                               status = label
                               progress = value
                           }
