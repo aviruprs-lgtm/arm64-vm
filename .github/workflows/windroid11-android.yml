@@ -1046,7 +1046,7 @@ jobs:
                       GhostButton("Read / import file", icon = Glyphs.Refresh) { filePicker.launch(arrayOf("*/*")) }
                   }
                   Spacer(Modifier.height(8.dp))
-                  GhostButton("Copy Windows ISO to USB", icon = Glyphs.Open, enabled = folder != null) {
+                  GhostButton("Copy Windows ISO to USB", icon = Glyphs.Open) {
                       val selectedTree = folder
                       if (selectedTree == null) status = "Choose the USB folder first."
                       else scope.launch {
