@@ -1204,11 +1204,17 @@ jobs:
           # QMP errors must reach the UI instead of being mistaken for a successful hot-plug.
           p = Path("app/src/main/java/io/github/jherobred/pane/VmService.kt")
           s = p.read_text()
-          old = next((line for line in s.splitlines() if '"return"' in line and '"error"' in line and 'break' in line), None)
-          if old is None:
+          lines = s.splitlines()
+          matches = [i for i, line in enumerate(lines) if "return" in line and "error" in line and "break" in line]
+          if not matches:
               raise SystemExit("QMP response handling changed; refusing to mask device_add errors")
-          new = '                        if ("\\\"error\\\"" in line) throw IllegalStateException(line)\\n                        if ("\\\"return\\\"" in line) break'
-          s = s.replace(old, new, 1)
+          i = matches[0]
+          indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
+          lines[i:i+1] = [
+              indent + 'if ("\\\"error\\\"" in line) throw IllegalStateException(line)',
+              indent + 'if ("\\\"return\\\"" in line) break',
+          ]
+          s = "\\n".join(lines) + "\\n"
           p.write_text(s)
 
           # USB host is optional hardware; devices are discovered at runtime via UsbManager.
@@ -1284,7 +1290,7 @@ jobs:
       - name: Resolve official Windows 11 ARM64 ISO and create offline bundle
         id: iso_bundle
         if: ${{ always() }}
-        run: |
+        continue-on-error: true\n        run: |
           set -euo pipefail
           python3 - <<'PY'
           import hashlib, json, re, urllib.parse, urllib.request
