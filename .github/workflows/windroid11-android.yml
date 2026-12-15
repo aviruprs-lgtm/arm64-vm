@@ -501,7 +501,11 @@ jobs:
                   open("https://github.com/ntdevlabs/tiny11builder/releases")
               }
               Spacer(Modifier.height(8.dp))
-              GhostButton("Tiny11 Builder · create a smaller ARM64 ISO from Microsoft media", icon = Glyphs.Open) {\n                  open("https://github.com/ntdevlabs/tiny11builder/releases")\n              }\n              Text("Tiny11 standard keeps Windows Update, Defender and recovery. Tiny11 Core is smaller but removes servicing and recovery and disables Defender; it is not recommended for a daily desktop. The builder runs on Windows, not Android, and outputs an ISO you can import here.", color = Pane.Faint, fontSize = 11.sp)\n              Text("Mirror warning: these community sources are not Microsoft-operated. A filename, uploader name, or ISO9660 check does NOT prove an image is original. Compare SHA-256 against an independently trusted hash for the exact edition, language, build and architecture before use. WinDroid currently checks ISO structure; it does not yet authenticate a mirror's contents.", color = Pane.Faint, fontSize = 11.sp)
+              GhostButton("Tiny11 Builder · create a smaller ARM64 ISO from Microsoft media", icon = Glyphs.Open) {
+                  open("https://github.com/ntdevlabs/tiny11builder/releases")
+              }
+              Text("Tiny11 standard keeps Windows Update, Defender and recovery. Tiny11 Core is smaller but removes servicing and recovery and disables Defender; it is not recommended for a daily desktop. The builder runs on Windows, not Android, and outputs an ISO you can import here.", color = Pane.Faint, fontSize = 11.sp)
+              Text("Mirror warning: these community sources are not Microsoft-operated. A filename, uploader name, or ISO9660 check does NOT prove an image is original. Compare SHA-256 against an independently trusted hash for the exact edition, language, build and architecture before use. WinDroid currently checks ISO structure; it does not yet authenticate a mirror's contents.", color = Pane.Faint, fontSize = 11.sp)
               Spacer(Modifier.height(6.dp))
               Text("Compatibility: links are a catalogue, not a promise that every image boots. This build's VM engine is ARM64-focused; x86/x64 Windows guests need separate emulation support and may be very slow.", color = Pane.Faint, fontSize = 11.sp)
           }
