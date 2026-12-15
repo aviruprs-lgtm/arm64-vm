@@ -1199,11 +1199,10 @@ jobs:
           # QMP errors must reach the UI instead of being mistaken for a successful hot-plug.
           p = Path("app/src/main/java/io/github/jherobred/pane/VmService.kt")
           s = p.read_text()
-          old = '                        if ("\\\"return\\\"" in line || "\\\"error\\\"" in line) break'
-          new = '''                        if ("\\\"error\\\"" in line) throw IllegalStateException(line)
-                        if ("\\\"return\\\"" in line) break'''
-          if old not in s:
+          old = next((line for line in s.splitlines() if '"return"' in line and '"error"' in line and 'break' in line), None)
+          if old is None:
               raise SystemExit("QMP response handling changed; refusing to mask device_add errors")
+          new = '                        if ("\\\"error\\\"" in line) throw IllegalStateException(line)\\n                        if ("\\\"return\\\"" in line) break'
           s = s.replace(old, new, 1)
           p.write_text(s)
 
