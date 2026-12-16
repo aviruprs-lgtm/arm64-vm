@@ -32,6 +32,11 @@ fun XpArm64Screen(onHome: () -> Unit) {
     val activity = ctx as Activity
 
     DisposableEffect(Unit) {
+        onDispose {
+            if (XpArm64Service.state.value !is VmState.Stopped) XpArm64Service.stop(ctx)
+        }
+    }
+    DisposableEffect(Unit) {
         val w = activity.window
         val c = WindowCompat.getInsetsController(w, w.decorView)
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
