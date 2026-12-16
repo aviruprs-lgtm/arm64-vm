@@ -7,15 +7,15 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import org.json.JSONObject
 
 /**
  * Experimental ARM64 ReactOS bring-up VM. This is NOT Microsoft Windows XP.
  * The live image is kept separate from the Windows 11 VM and is booted read-only.
  */
 object XpArm64Vm {
-    private const val LIVE_URL = "https://github.com/kero990/reactos-arm64-prebuild/releases/download/arm64-202607311230-c1f88eb2/livecd.iso"
-    private const val LIVE_SHA256 = "0f6209f55f45d2bb90825c0f46316eb7f47af9f5603e0684e472edc3929884f8"
-    private const val LIVE_BYTES = 197773312L
+    private const val RELEASE_API = "https://api.github.com/repos/kero990/reactos-arm64-prebuild/releases/latest"
+    private data class ReleaseAsset(val tag: String, val url: String, val size: Long, val sha256: String)
 
     fun dir(ctx: Context) = File(ctx.filesDir, "vms/reactos-arm64").apply { mkdirs() }
     fun iso(ctx: Context) = File(dir(ctx), "reactos-arm64-livecd.iso")
@@ -26,7 +26,7 @@ object XpArm64Vm {
     fun log(ctx: Context) = File(dir(ctx), "qemu.log")
 
     fun isPrepared(ctx: Context): Boolean =
-        iso(ctx).let { it.isFile && it.length() == LIVE_BYTES } &&
+        iso(ctx).let { it.isFile && it.length() > 100L * 1024 * 1024 } &&
         disk(ctx).let { it.isFile && it.length() > 0L } &&
         vars(ctx).isFile
 
@@ -35,15 +35,16 @@ object XpArm64Vm {
         val d = dir(ctx)
         check(d.usableSpace > 700L * 1024 * 1024) { "At least 700 MB of free storage is required for the ARM64 live image and VM files." }
 
+        val asset = latestLiveImage()
         val image = iso(ctx)
-        if (!image.exists() || image.length() != LIVE_BYTES || sha256(image) != LIVE_SHA256) {
+        if (!image.exists() || image.length() != asset.size || sha256(image) != asset.sha256) {
             val part = File(d, "reactos-arm64-livecd.iso.part")
-            progress("Downloading experimental ARM64 live image", -1f)
-            download(LIVE_URL, part) { done ->
-                progress("Downloading ReactOS ARM64 · %.0f / 198 MB".format(done / 1e6), done.toFloat() / LIVE_BYTES)
+            progress("Downloading ReactOS ARM64 ${asset.tag}", -1f)
+            download(asset.url, part) { done ->
+                progress("Downloading ARM64 live image · %.0f / %.0f MB".format(done / 1e6, asset.size / 1e6), done.toFloat() / asset.size)
             }
-            check(part.length() == LIVE_BYTES) { "The live image size does not match the published release." }
-            check(sha256(part) == LIVE_SHA256) { "The live image SHA-256 check failed; refusing to boot it." }
+            check(part.length() == asset.size) { "The downloaded image size differs from the GitHub release metadata." }
+            check(sha256(part) == asset.sha256) { "The live image SHA-256 check failed; refusing to boot it." }
             if (image.exists()) image.delete()
             check(part.renameTo(image)) { "Could not finalize the ARM64 live image." }
         }
@@ -85,6 +86,41 @@ object XpArm64Vm {
             "-qmp", "unix:${qmp(ctx).path},server=on,wait=off",
             "-monitor", "none", "-serial", "stdio"
         )
+    }
+
+    private fun latestLiveImage(): ReleaseAsset {
+        val c = URL(RELEASE_API).openConnection() as HttpURLConnection
+        val body = try {
+            c.connectTimeout = 20000
+            c.readTimeout = 30000
+            c.setRequestProperty("Accept", "application/vnd.github+json")
+            c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+            c.setRequestProperty("User-Agent", "WinDroid-ARM64")
+            check(c.responseCode in 200..299) { "GitHub release lookup returned HTTP ${c.responseCode}" }
+            c.inputStream.bufferedReader().use { it.readText() }
+        } finally { c.disconnect() }
+        val release = JSONObject(body)
+        val tag = release.getString("tag_name")
+        val assets = release.getJSONArray("assets")
+        for (i in 0 until assets.length()) {
+            val a = assets.getJSONObject(i)
+            if (a.optString("name") == "livecd.iso") {
+                val url = a.getString("browser_download_url")
+                val size = a.getLong("size")
+                val digest = a.optString("digest")
+                check(url.startsWith("https://github.com/kero990/reactos-arm64-prebuild/releases/download/")) {
+                    "GitHub returned an unexpected live image URL."
+                }
+                check(size in (100L * 1024 * 1024)..(1024L * 1024 * 1024)) {
+                    "The latest ARM64 live image has an unexpected size."
+                }
+                check(digest.startsWith("sha256:") && digest.length == 71) {
+                    "The latest release does not publish a SHA-256 digest; refusing an unverifiable image."
+                }
+                return ReleaseAsset(tag, url, size, digest.removePrefix("sha256:"))
+            }
+        }
+        error("The latest ReactOS ARM64 release does not contain livecd.iso.")
     }
 
     private fun sha256(file: File): String {
