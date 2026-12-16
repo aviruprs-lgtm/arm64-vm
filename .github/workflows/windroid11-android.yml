@@ -77,6 +77,16 @@ jobs:
           v = v.replace('coreKtx = "1.19.1"', 'coreKtx = "1.16.0"')
           v = v.replace('activityCompose = "1.13.0"', 'activityCompose = "1.10.1"')
           versions.write_text(v)
+
+          # Kotlin's plugin marker is mirrored by JetBrains; prefer that mirror before
+          # Maven Central, which has intermittently returned HTTP 429 on ephemeral CI.
+          p = Path("settings.gradle.kts")
+          settings = p.read_text()
+          mirror = 'maven { url = uri("https://packages.jetbrains.team/maven/p/ij/intellij-dependencies") }'
+          if "packages.jetbrains.team/maven/p/ij/intellij-dependencies" not in settings:
+              settings = settings.replace("    repositories {", "    repositories {\\n        " + mirror, 2)
+          p.write_text(settings)
+
           p = Path("app/build.gradle.kts")
           s = p.read_text()
           start = s.index("    compileSdk {")
