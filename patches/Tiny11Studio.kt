@@ -162,7 +162,7 @@ fun Tiny11StudioCard() {
                     Text("WHY REMOVE IT?", fontWeight = FontWeight.Bold)
                     Text(part.effect)
                     Spacer(Modifier.height(10.dp))
-                    Text("WHAT CAN BREAK", fontWeight = FontWeight.Bold, color = Pane.Amber)
+                    Text("WHAT CAN BREAK", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                     Text(part.risk)
                     Spacer(Modifier.height(10.dp))
                     Text("Recommendation: ${if (part.danger >= 2) "KEEP unless you have a tested reason" else "KEEP by default; remove only if you understand the trade-off"}.", fontWeight = FontWeight.SemiBold)
