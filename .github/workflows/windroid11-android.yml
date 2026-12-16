@@ -40,6 +40,11 @@ jobs:
                       Stagger(8) { Tiny11StudioCard() }""", 1)
           p.write_text(s)
           PY
+      - name: Integrate isolated ReactOS ARM64 compatibility profile
+        working-directory: pane-source
+        run: |
+          set -euo pipefail
+          python3 ../patches/integrate_xparm64.py
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
