@@ -1284,6 +1284,54 @@ jobs:
           service.write_text(sv)
           PY
 
+      - name: Move VNC socket writes off the Android main thread
+        working-directory: pane-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/io/github/jherobred/pane/RfbClient.kt")
+          s = p.read_text()
+          if "private val writeQueue = LinkedBlockingQueue" not in s:
+              s = s.replace("import java.nio.ByteOrder", "import java.nio.ByteOrder\nimport java.util.concurrent.LinkedBlockingQueue", 1)
+              anchor = "    private val socket = LocalSocket()"
+              addition = """    // VNC socket writes can block when QEMU is busy. Never flush this socket from touch/key callbacks.
+              private val writeQueue = LinkedBlockingQueue<DataOutputStream.() -> Unit>()
+              @Volatile private var writerThread: Thread? = null
+
+          """
+              if anchor not in s: raise SystemExit("RFB socket field anchor not found")
+              s = s.replace(anchor, addition + anchor, 1)
+              anchor = '        out = DataOutputStream(BufferedOutputStream(socket.outputStream))'
+              startup = """        out = DataOutputStream(BufferedOutputStream(socket.outputStream))
+                  writerThread = Thread({
+                      while (!closed) {
+                          try {
+                              val operation = writeQueue.take()
+                              if (!closed) runCatching { operation(out); out.flush() }
+                          } catch (_: InterruptedException) {
+                              break
+                          }
+                      }
+                  }, "vnc-writer").apply { isDaemon = true; start() }"""
+              if anchor not in s: raise SystemExit("RFB output stream initialization not found")
+              s = s.replace(anchor, startup, 1)
+              old = """    private fun send(block: DataOutputStream.() -> Unit) {
+              if (closed || !::out.isInitialized) return
+              runCatching { synchronized(out) { out.block(); out.flush() } }
+          }"""
+              new = """    private fun send(block: DataOutputStream.() -> Unit) {
+              if (closed || !::out.isInitialized) return
+              // LinkedBlockingQueue.offer is non-blocking. A dedicated writer serializes all
+              // VNC protocol output and prevents a stalled guest from freezing Android's UI thread.
+              writeQueue.offer(block)
+          }"""
+              if old not in s: raise SystemExit("RFB synchronous send() implementation not found")
+              s = s.replace(old, new, 1)
+              s = s.replace("        closed = true\n        runCatching { socket.close() }",
+                            "        closed = true\n        writeQueue.clear()\n        writerThread?.interrupt()\n        runCatching { socket.close() }", 1)
+              p.write_text(s)
+          print("RFB writes now use a dedicated writer thread; touch/key callbacks never flush the socket.")
+          PY
       - name: Configure persistent update signing key (optional until repository secret is added)
         env:
           WINDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.WINDROID_DEBUG_KEYSTORE_BASE64 }}
