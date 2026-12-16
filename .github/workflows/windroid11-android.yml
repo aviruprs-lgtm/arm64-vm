@@ -1315,18 +1315,15 @@ jobs:
                   }, "vnc-writer").apply { isDaemon = true; start() }"""
               if anchor not in s: raise SystemExit("RFB output stream initialization not found")
               s = s.replace(anchor, startup, 1)
-              old = """    private fun send(block: DataOutputStream.() -> Unit) {
-              if (closed || !::out.isInitialized) return
-              runCatching { synchronized(out) { out.block(); out.flush() } }
-          }"""
-              new = """    private fun send(block: DataOutputStream.() -> Unit) {
-              if (closed || !::out.isInitialized) return
-              // LinkedBlockingQueue.offer is non-blocking. A dedicated writer serializes all
-              // VNC protocol output and prevents a stalled guest from freezing Android's UI thread.
-              writeQueue.offer(block)
-          }"""
-              if old not in s: raise SystemExit("RFB synchronous send() implementation not found")
-              s = s.replace(old, new, 1)
+              import re
+              pattern = r"    private fun send\\(block: DataOutputStream\\.\\(\\) -> Unit\\) \\{.*?\\n    \\}"
+              new_send = """    private fun send(block: DataOutputStream.() -> Unit) {
+                  if (closed || !::out.isInitialized) return
+                  // Non-blocking enqueue: never flush the VNC socket from Android UI callbacks.
+                  writeQueue.offer(block)
+              }"""
+              s, count = re.subn(pattern, lambda _: new_send, s, count=1, flags=re.S)
+              if count != 1: raise SystemExit("RFB send() method not found for async replacement")
               s = s.replace("        closed = true\n        runCatching { socket.close() }",
                             "        closed = true\n        writeQueue.clear()\n        writerThread?.interrupt()\n        runCatching { socket.close() }", 1)
               p.write_text(s)
