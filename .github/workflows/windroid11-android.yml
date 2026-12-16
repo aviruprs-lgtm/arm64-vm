@@ -1442,7 +1442,7 @@ jobs:
               if image.read(5) != b"CD001":
                   raise SystemExit("Downloaded file failed ISO9660 validation")
           sha = digest.hexdigest()
-          expected_sha = "8992f2d2cfd2fa647e579e9eb31fc21f34da8333c29b6170fde17d2ed6623e9c"
+          expected_sha = "dbf606ceb4ce1390f9f21ad1d96331848bc6b701cbab0012785881a1a1c0ec63"
           if sha.lower() != expected_sha:
               raise SystemExit(f"SHA-256 mismatch: expected official Microsoft English ARM64 hash {expected_sha}, got {sha}")
           with Path("dist/SHA256SUMS.txt").open("a") as sums:
