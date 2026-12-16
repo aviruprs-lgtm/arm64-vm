@@ -21,6 +21,24 @@ jobs:
           repository: jherobred/Windows11-On-Mobile
           ref: main
           path: pane-source
+      - name: Add Tiny11 Studio component explorer
+        working-directory: pane-source
+        run: |
+          set -euo pipefail
+          cp ../patches/Tiny11Studio.kt app/src/main/java/io/github/jherobred/pane/Tiny11Studio.kt
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
+          s = p.read_text()
+          marker = '            Stagger(3) { DeviceStrip() }'
+          if "Tiny11StudioCard()" not in s:
+              if marker not in s:
+                  raise SystemExit("Home screen DeviceStrip insertion point missing")
+              s = s.replace(marker, marker + """
+                      Spacer(Modifier.height(18.dp))
+                      Stagger(8) { Tiny11StudioCard() }""", 1)
+          p.write_text(s)
+          PY
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
