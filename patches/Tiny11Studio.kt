@@ -122,6 +122,7 @@ fun Tiny11StudioCard() {
         Text(saveStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(8.dp))
         Text("Build limitation: Android can store and inspect the source and recipe, but DISM/WIM servicing and bootable ISO mastering are Windows deployment operations. The full ISO build must run inside a working Windows guest on this tablet. This screen does not pretend that exporting a recipe has built an ISO.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+      }
     }
 
     if (open) AlertDialog(
