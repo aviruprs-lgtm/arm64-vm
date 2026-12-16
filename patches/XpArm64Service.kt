@@ -18,7 +18,10 @@ class XpArm64Service : Service() {
     companion object {
         val state = MutableStateFlow<VmState>(VmState.Stopped)
         private const val STOP = "stop_xp_arm64"
-        fun start(ctx: Context) = ctx.startForegroundService(Intent(ctx, XpArm64Service::class.java))
+        fun start(ctx: Context) {
+            state.value = VmState.Starting
+            ctx.startForegroundService(Intent(ctx, XpArm64Service::class.java))
+        }
         fun stop(ctx: Context) = ctx.startService(Intent(ctx, XpArm64Service::class.java).setAction(STOP))
     }
 
@@ -31,7 +34,13 @@ class XpArm64Service : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) {
             stopping = true
-            process?.destroyForcibly()
+            val running = process
+            if (running != null) running.destroyForcibly()
+            else {
+                state.value = VmState.Stopped
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
             return START_NOT_STICKY
         }
         if (process == null) {
@@ -54,6 +63,11 @@ class XpArm64Service : Service() {
             return
         }
         process = p
+        if (stopping) {
+            p.destroyForcibly()
+            finish(null)
+            return
+        }
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "windroid:reactos-arm64").apply { acquire() }
 
