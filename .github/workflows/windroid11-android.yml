@@ -1233,6 +1233,21 @@ jobs:
               m = m.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
                             '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    ' + feature, 1)
           manifest.write_text(m)
+
+          # Release Android-owned USB descriptors whenever QEMU exits, including forced stops.
+          service = Path("app/src/main/java/io/github/jherobred/pane/VmService.kt")
+          sv = service.read_text()
+          finish_marker = "    private fun finish(error: String?) {\n"
+          if "NativeUsbBridge.closeAll()" not in sv:
+              if finish_marker not in sv:
+                  raise SystemExit("VmService finish() insertion point not found")
+              sv = sv.replace(finish_marker, finish_marker + "        NativeUsbBridge.closeAll()\n", 1)
+          destroy_marker = "    override fun onDestroy() {\n"
+          if "NativeUsbBridge.closeAll()" not in sv[sv.find(destroy_marker):]:
+              if destroy_marker not in sv:
+                  raise SystemExit("VmService onDestroy() insertion point not found")
+              sv = sv.replace(destroy_marker, destroy_marker + "        NativeUsbBridge.closeAll()\n", 1)
+          service.write_text(sv)
           PY
 
       - name: Configure persistent update signing key (optional until repository secret is added)
