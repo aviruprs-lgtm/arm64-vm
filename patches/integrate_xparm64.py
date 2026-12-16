@@ -1,0 +1,49 @@
+from pathlib import Path
+import shutil
+
+root = Path("app/src/main")
+java = root / "java/io/github/jherobred/pane"
+java.mkdir(parents=True, exist_ok=True)
+for name in ("XpArm64Vm.kt", "XpArm64Service.kt", "XpArm64Screen.kt", "XpArm64Card.kt"):
+    shutil.copy2(Path("../patches") / name, java / name)
+
+home = java / "Home.kt"
+s = home.read_text()
+old_sig = "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit) {"
+new_sig = "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit, onXpOpen: () -> Unit) {"
+if old_sig in s:
+    s = s.replace(old_sig, new_sig, 1)
+elif new_sig not in s:
+    raise SystemExit("HomeScreen signature not found")
+marker = "Stagger(8) { Tiny11StudioCard() }"
+if marker not in s:
+    raise SystemExit("Tiny11 Studio insertion point missing")
+if "XpArm64Card(onOpen = onXpOpen)" not in s:
+    s = s.replace(marker, marker + """
+            Spacer(Modifier.height(18.dp))
+            Stagger(9) { XpArm64Card(onOpen = onXpOpen) }""", 1)
+home.write_text(s)
+
+activity = java / "MainActivity.kt"
+s = activity.read_text()
+if '"xp" -> XpArm64Screen(onHome = { screen = "home" })' not in s:
+    needle = '"machine" -> MachineScreen(onHome = { screen = "home" })'
+    if needle not in s: raise SystemExit("MainActivity machine route missing")
+    s = s.replace(needle, needle + '\n                        "xp" -> XpArm64Screen(onHome = { screen = "home" })', 1)
+needle = "HomeScreen(onSetup = { screen = \"setup\" }, onOpen = { screen = \"machine\" })"
+replacement = "HomeScreen(onSetup = { screen = \"setup\" }, onOpen = { screen = \"machine\" }, onXpOpen = { screen = \"xp\" })"
+if needle in s:
+    s = s.replace(needle, replacement, 1)
+elif replacement not in s:
+    raise SystemExit("HomeScreen invocation not found")
+activity.write_text(s)
+
+manifest = root / "AndroidManifest.xml"
+s = manifest.read_text()
+service = '<service android:name=".XpArm64Service" android:exported="false" />'
+if service not in s:
+    needle = '<service\n            android:name=".VmService"\n            android:exported="false" />'
+    if needle not in s: raise SystemExit("VmService manifest declaration missing")
+    s = s.replace(needle, needle + "\n\n        " + service, 1)
+manifest.write_text(s)
+print("Integrated separate XP-ARM64 research profile, service and VNC screen.")
