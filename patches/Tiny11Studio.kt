@@ -84,10 +84,10 @@ fun Tiny11StudioCard() {
         }
     }
 
-    Column(Modifier.fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).padding(20.dp)) {
-        Text("Tiny11 Studio", color = Pane.Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {\n      Column(Modifier.padding(20.dp)) {
+        Text("Tiny11 Studio", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
-        Text("Explore every change before deciding what to remove. Fetches the builder source from GitHub and saves your own removal recipe.", color = Pane.Dim)
+        Text("Explore every change before deciding what to remove. Fetches the builder source from GitHub and saves your own removal recipe.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { open = true }) { Text("Explore components") }
@@ -116,12 +116,12 @@ fun Tiny11StudioCard() {
             }) { Text(if (loading) "Fetching…" else "Fetch GitHub source") }
         }
         Spacer(Modifier.height(8.dp))
-        Text(sourceStatus, color = Pane.Faint, style = MaterialTheme.typography.bodySmall)
+        Text(sourceStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (sourceText != null) TextButton(onClick = { sourceDialog = true }) { Text("Inspect downloaded PowerShell source") }
         TextButton(onClick = { saveRecipe.launch("tiny11-custom-recipe.json") }) { Text("Export my recipe") }
         Text(saveStatus, color = Pane.Faint, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(8.dp))
-        Text("Build limitation: Android can store and inspect the source and recipe, but DISM/WIM servicing and bootable ISO mastering are Windows deployment operations. The full ISO build must run inside a working Windows guest on this tablet. This screen does not pretend that exporting a recipe has built an ISO.", color = Pane.Amber, style = MaterialTheme.typography.bodySmall)
+        Text("Build limitation: Android can store and inspect the source and recipe, but DISM/WIM servicing and bootable ISO mastering are Windows deployment operations. The full ISO build must run inside a working Windows guest on this tablet. This screen does not pretend that exporting a recipe has built an ISO.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
 
     if (open) AlertDialog(
@@ -136,7 +136,7 @@ fun Tiny11StudioCard() {
                         Checkbox(checked = part.id in selected, onCheckedChange = { checked -> selected = if (checked) selected + part.id else selected - part.id })
                         Column(Modifier.weight(1f)) {
                             Text(part.name, fontWeight = FontWeight.Medium)
-                            Text(if (part.danger >= 2) "High risk · tap for details" else "Tap for details", color = if (part.danger >= 2) Pane.Amber else Pane.Faint, style = MaterialTheme.typography.bodySmall)
+                            Text(if (part.danger >= 2) "High risk · tap for details" else "Tap for details", color = if (part.danger >= 2) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     HorizontalDivider()
