@@ -84,7 +84,8 @@ fun Tiny11StudioCard() {
         }
     }
 
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {\n      Column(Modifier.padding(20.dp)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+      Column(Modifier.padding(20.dp)) {
         Text("Tiny11 Studio", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text("Explore every change before deciding what to remove. Fetches the builder source from GitHub and saves your own removal recipe.", color = MaterialTheme.colorScheme.onSurfaceVariant)
