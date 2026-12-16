@@ -1315,15 +1315,16 @@ jobs:
                   }, "vnc-writer").apply { isDaemon = true; start() }"""
               if anchor not in s: raise SystemExit("RFB output stream initialization not found")
               s = s.replace(anchor, startup, 1)
-              import re
-              pattern = r"    private fun send\\(block: DataOutputStream\\.\\(\\) -> Unit\\) \\{.*?\\n    \\}"
+              start = s.find("    private fun send(")
+              if start < 0: raise SystemExit("RFB send() method not found")
+              end = s.find("\\n    }", start)
+              if end < 0: raise SystemExit("RFB send() method terminator not found")
               new_send = """    private fun send(block: DataOutputStream.() -> Unit) {
                   if (closed || !::out.isInitialized) return
                   // Non-blocking enqueue: never flush the VNC socket from Android UI callbacks.
                   writeQueue.offer(block)
               }"""
-              s, count = re.subn(pattern, lambda _: new_send, s, count=1, flags=re.S)
-              if count != 1: raise SystemExit("RFB send() method not found for async replacement")
+              s = s[:start] + new_send + s[end + 6:]
               s = s.replace("        closed = true\n        runCatching { socket.close() }",
                             "        closed = true\n        writeQueue.clear()\n        writerThread?.interrupt()\n        runCatching { socket.close() }", 1)
               p.write_text(s)
