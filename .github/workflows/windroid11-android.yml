@@ -1,4 +1,5 @@
 name: WinDroid 11 Android APK
+# Tiny11 Studio: educational component explorer and exportable recipe.
 # Rebuild after the native USB bridge and keyless Windows Setup corrections.
 on:
   push:
