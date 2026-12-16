@@ -81,8 +81,7 @@ object XpArm64Vm {
             "-device", "virtio-blk-pci,drive=data",
             "-drive", "if=none,id=data,format=qcow2,file=${disk(ctx).path},cache=writeback",
             "-nic", "user,model=virtio-net-pci",
-            "-vnc", "unix:${vnc(ctx).path},audiodev=snd",
-            "-audiodev", "none,id=snd",
+            "-vnc", "unix:${vnc(ctx).path}",
             "-qmp", "unix:${qmp(ctx).path},server=on,wait=off",
             "-monitor", "none", "-serial", "stdio"
         )
