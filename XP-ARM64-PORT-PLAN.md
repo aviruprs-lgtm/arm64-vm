@@ -14,6 +14,17 @@ The viable native-ARM64 route is a clean-room NT-compatible ARM64 operating syst
 - The ARM64 work has continued in a contributor fork and community prebuilds exist. Example prebuild repository: https://github.com/kero990/reactos-arm64-prebuild . The latest release asset must be checked for provenance and freshness at build time; it is not an official ReactOS release.
 - ReactOS is alpha-quality and is not a stable XP replacement. Its upstream project explicitly warns about bugs and possible data loss: https://github.com/reactos/reactos
 
+### Available ARM64 boot image for bring-up (not Windows XP)
+
+A community-built experimental ReactOS ARM64 live image is available from:
+https://github.com/kero990/reactos-arm64-prebuild/releases
+
+The inspected release is `arm64-202607311230-c1f88eb2` (published 2 Aug 2026):
+- `livecd.iso`: 197,773,312 bytes; SHA-256 `0f6209f55f45d2bb90825c0f46316eb7f47af9f5603e0684e472edc3929884f8`
+- `bootcd.iso`: 260,550,656 bytes; SHA-256 `30afb67afafd3975c1ac51dd60a506352aff04b580ef94a1b2afffd49c45107a`
+
+These are third-party community prebuilds, not official ReactOS releases. The inspected build is several months old relative to this plan date; the build pipeline must query the release endpoint at runtime and verify the asset digest before use. The live image is the safer first boot test because it avoids writing an experimental installer to a persistent disk.
+
 ## Proposed architecture
 
 ### Layer 1 — Native ARM64 boot and kernel
