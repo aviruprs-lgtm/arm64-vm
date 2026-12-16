@@ -1317,14 +1317,14 @@ jobs:
               s = s.replace(anchor, startup, 1)
               start = s.find("    private fun send(")
               if start < 0: raise SystemExit("RFB send() method not found")
-              end = s.find("\\n    }", start)
+              end = s.find("    }", start)
               if end < 0: raise SystemExit("RFB send() method terminator not found")
               new_send = """    private fun send(block: DataOutputStream.() -> Unit) {
                   if (closed || !::out.isInitialized) return
                   // Non-blocking enqueue: never flush the VNC socket from Android UI callbacks.
                   writeQueue.offer(block)
               }"""
-              s = s[:start] + new_send + s[end + 6:]
+              s = s[:start] + new_send + s[end + 5:]
               s = s.replace("        closed = true\n        runCatching { socket.close() }",
                             "        closed = true\n        writeQueue.clear()\n        writerThread?.interrupt()\n        runCatching { socket.close() }", 1)
               p.write_text(s)
