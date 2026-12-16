@@ -1321,10 +1321,11 @@ jobs:
           import hashlib, json, re, urllib.parse, urllib.request
           from pathlib import Path
 
-          # MSDL is used only as a link resolver. The ISO bytes are downloaded
-          # directly from Microsoft's signed CDN URL; no ISO is proxied by MSDL.
+          # Resolve a signed Microsoft CDN URL. Try MSDL first, then Microsoft's own
+          # public download connector if the resolver is rate-limited. ISO bytes always
+          # come directly from Microsoft's CDN and are checked against Microsoft's SHA-256.
           api = "https://api.msdl.tech-latest.com"
-          product_id = "3816"  # Windows 11 26H2 ARM64, official Microsoft ARM64 product ID
+          product_id = "3816"  # Windows 11 26H2 ARM64 product edition
           headers = {"User-Agent": "WinDroid-build/1.0", "Accept": "application/json"}
 
           def get_json(url):
@@ -1332,25 +1333,108 @@ jobs:
               with urllib.request.urlopen(req, timeout=60) as response:
                   return json.loads(response.read().decode("utf-8"))
 
-          print("Resolving Windows 11 26H2 ARM64 language SKU...")
-          sku_data = get_json(api + "/skuinfo?" + urllib.parse.urlencode({"product_id": product_id}))
-          skus = sku_data.get("Skus", [])
-          english = next((s for s in skus if "english" in (s.get("Language", "") + " " + s.get("LocalizedLanguage", "")).lower()), None)
-          if not english:
-              raise SystemExit("English language SKU not returned for Windows 11 26H2 ARM64: " + json.dumps(sku_data)[:1200])
-          sku_id = english.get("Id")
-          if not sku_id:
-              raise SystemExit("English SKU has no ID")
-          print("English SKU:", sku_id)
+          def resolve_via_msdl():
+              sku_data = get_json(api + "/skuinfo?" + urllib.parse.urlencode({"product_id": product_id}))
+              skus = sku_data.get("Skus", [])
+              english = next((s for s in skus if "english" in (s.get("Language", "") + " " + s.get("LocalizedLanguage", "")).lower()), None)
+              if not english or not english.get("Id"):
+                  raise RuntimeError("MSDL did not return an English language SKU")
+              links_data = get_json(api + "/proxy?" + urllib.parse.urlencode({"product_id": product_id, "sku_id": english["Id"]}))
+              option = next((o for o in links_data.get("ProductDownloadOptions", []) if str(o.get("Architecture", "")).upper() == "ARM64"), None)
+              if not option or not option.get("Uri"):
+                  raise RuntimeError("MSDL did not return an ARM64 CDN URL")
+              return option["Uri"]
 
-          links_data = get_json(api + "/proxy?" + urllib.parse.urlencode({"product_id": product_id, "sku_id": sku_id}))
-          options = links_data.get("ProductDownloadOptions", [])
-          option = next((o for o in options if str(o.get("Architecture", "")).upper() == "ARM64"), None)
-          if not option:
-              raise SystemExit("No ARM64 download option: " + json.dumps(links_data)[:1600])
-          iso_url = option.get("Uri", "")
+          def resolve_via_microsoft():
+              import html, http.cookiejar, uuid
+              from html.parser import HTMLParser
+
+              session_id = str(uuid.uuid4())
+              jar = http.cookiejar.CookieJar()
+              opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+              ua = "Mozilla/5.0 (Windows NT 10.0; ARM64; rv:128.0) Gecko/20100101 Firefox/128.0"
+              page = "https://www.microsoft.com/en-us/software-download/windows11arm64"
+              warm = urllib.request.Request(
+                  "https://vlscppe.microsoft.com/fp/tags?" + urllib.parse.urlencode({"org_id": "y6jn8c31", "session_id": session_id}),
+                  headers={"User-Agent": ua, "Referer": page})
+              opener.open(warm, timeout=30).read(1024)
+
+              class Options(HTMLParser):
+                  def __init__(self):
+                      super().__init__()
+                      self.current = None
+                      self.items = []
+                  def handle_starttag(self, tag, attrs):
+                      if tag.lower() == "option":
+                          self.current = {"attrs": dict(attrs), "text": ""}
+                  def handle_data(self, data):
+                      if self.current is not None:
+                          self.current["text"] += data
+                  def handle_endtag(self, tag):
+                      if tag.lower() == "option" and self.current is not None:
+                          self.items.append(self.current)
+                          self.current = None
+
+              common = {
+                  "pageId": "a8f8f489-4c7f-463a-9ca6-5cff94d8d041",
+                  "host": "www.microsoft.com",
+                  "segments": "software-download,windows11arm64",
+                  "query": "",
+                  "sessionId": session_id,
+                  "sdVersion": "2"
+              }
+              sku_params = dict(common, action="getskuinformationbyproductedition", productEditionId=product_id, SKU="0")
+              sku_url = "https://www.microsoft.com/en-us/api/controls/contentinclude/html?" + urllib.parse.urlencode(sku_params)
+              req = urllib.request.Request(sku_url, headers={"User-Agent": ua, "Referer": page})
+              sku_html = opener.open(req, timeout=60).read().decode("utf-8", "replace")
+              parser = Options()
+              parser.feed(sku_html)
+              selected = None
+              for item in parser.items:
+                  label = " ".join(item["text"].split()).lower()
+                  if label in ("english", "english (united states)", "english united states"):
+                      raw = html.unescape(item["attrs"].get("value", ""))
+                      try:
+                          payload = json.loads(raw)
+                          selected = payload.get("id") or payload.get("Id")
+                      except Exception:
+                          import re
+                          match = re.search(r'"(?:id|Id)"\\s*:\\s*"?([0-9]+)', raw)
+                          selected = match.group(1) if match else None
+                      if selected:
+                          break
+              if not selected:
+                  raise RuntimeError("Microsoft SKU API returned no English language option")
+
+              link_params = dict(common, pageId="6e2a1789-ef16-4f27-a296-74ef7ef5d96b",
+                                 action="GetProductDownloadLinksBySku", skuId=str(selected), language="English")
+              link_url = "https://www.microsoft.com/en-us/api/controls/contentinclude/html?" + urllib.parse.urlencode(link_params)
+              req = urllib.request.Request(link_url, data=b"", headers={"User-Agent": ua, "Referer": page, "Accept": "application/json"})
+              body = opener.open(req, timeout=60).read().decode("utf-8", "replace")
+              try:
+                  data = json.loads(body)
+                  options = data.get("ProductDownloadOptions", [])
+                  choice = next((x for x in options if "arm64" in (str(x.get("Architecture", "")) + " " + str(x.get("Uri", ""))).lower()), None)
+                  if choice and choice.get("Uri"):
+                      return choice["Uri"]
+              except json.JSONDecodeError:
+                  pass
+              import re
+              match = re.search(r'https://[^"\\s<>]+(?:arm64|ARM64)[^"\\s<>]*?\\.iso(?:\\?[^"\\s<>]*)?', body)
+              if match:
+                  return html.unescape(match.group(0))
+              raise RuntimeError("Microsoft download-links API returned no ARM64 ISO URL: " + body[:500])
+
+          print("Resolving Windows 11 26H2 ARM64 ISO...")
+          try:
+              iso_url = resolve_via_msdl()
+              print("Resolved through MSDL.")
+          except Exception as msdl_error:
+              print("MSDL unavailable (" + str(msdl_error)[:250] + "); trying Microsoft's own download API.")
+              iso_url = resolve_via_microsoft()
+              print("Resolved directly through Microsoft.")
           parsed = urllib.parse.urlparse(iso_url)
-          if parsed.scheme != "https" or not (parsed.hostname == "software.download.prss.microsoft.com" or (parsed.hostname or "").endswith(".microsoft.com")):
+          if parsed.scheme != "https" or not ((parsed.hostname or "").endswith(".microsoft.com") or parsed.hostname == "software.download.prss.microsoft.com"):
               raise SystemExit("Resolver did not return an approved Microsoft CDN URL: " + iso_url[:300])
           if ".iso" not in parsed.path.lower():
               raise SystemExit("Resolved URL does not identify an ISO: " + iso_url[:300])
