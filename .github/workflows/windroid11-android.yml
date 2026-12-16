@@ -1304,7 +1304,7 @@ jobs:
           # public download connector if the resolver is rate-limited. ISO bytes always
           # come directly from Microsoft's CDN and are checked against Microsoft's SHA-256.
           api = "https://api.msdl.tech-latest.com"
-          product_id = "3816"  # Windows 11 26H2 ARM64 product edition
+          product_id = "2618"  # Windows 11 ARM64 product edition (Microsoft download page)
           headers = {"User-Agent": "WinDroid-build/1.0", "Accept": "application/json"}
 
           def get_json(url):
@@ -1442,7 +1442,7 @@ jobs:
               if image.read(5) != b"CD001":
                   raise SystemExit("Downloaded file failed ISO9660 validation")
           sha = digest.hexdigest()
-          expected_sha = "dbf606ceb4ce1390f9f21ad1d96331848bc6b701cbab0012785881a1a1c0ec63"
+          expected_sha = "8992f2d2cfd2fa647e579e9eb31fc21f34da8333c29b6170fde17d2ed6623e9c"
           if sha.lower() != expected_sha:
               raise SystemExit(f"SHA-256 mismatch: expected official Microsoft English ARM64 hash {expected_sha}, got {sha}")
           with Path("dist/SHA256SUMS.txt").open("a") as sums:
