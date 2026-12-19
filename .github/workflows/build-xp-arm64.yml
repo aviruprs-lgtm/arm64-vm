@@ -73,6 +73,14 @@ jobs:
         working-directory: reactos-src/output-Clang-arm64-release
         run: ninja
 
+      - name: Compile 32-bit XP-era compatibility probe
+        working-directory: compat-tests
+        run: |
+          i686-w64-mingw32-gcc -O2 -Wall -Wextra -D_WIN32_WINNT=0x0501 \
+            xp-nt51-baseline-x86.c -o xp-nt51-baseline-x86.exe \
+            -lole32 -lgdi32 -ladvapi32
+          file xp-nt51-baseline-x86.exe
+
       - name: Create bootable installation and live images
         working-directory: reactos-src/output-Clang-arm64-release
         run: |
@@ -108,6 +116,8 @@ jobs:
             reactos-src/output-Clang-arm64-release/bootcd.iso
             reactos-src/output-Clang-arm64-release/livecd.iso
             IMAGE-SHA256SUMS.txt
+            compat-tests/xp-nt51-baseline-x86.exe
+            compat-tests/README.md
             SOURCE-MANIFEST.md
             BUILD-MANIFEST.md
           if-no-files-found: error
