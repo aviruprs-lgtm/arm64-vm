@@ -5,6 +5,9 @@ on:
   push:
     paths:
       - ".github/workflows/build-xp-arm64.yml"
+      - "XP-ARM64-PORT-PLAN.md"
+      - "compat-tests/**"
+      - "patches/XpArm64*.kt"
 
 permissions:
   contents: read
