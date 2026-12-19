@@ -16,13 +16,13 @@ import java.security.MessageDigest
 /** Alpine Linux under proot, with QEMU from Alpine packages. Installation is resumable. */
 object Engine {
     private const val ALPINE = "v3.24"
-    private const val VERSION = "3.24.3-4-native-usb"
+    private const val VERSION = "3.24.4-x86xp"
     private val installLock = Mutex()
     private val ROOTFS = mapOf(
         "aarch64" to ("alpine-minirootfs-3.24.3-aarch64.tar.gz" to "4d3f80afaebd447c5591a63a73bde380a149fe8b2d85488cafabb2ff97551f50"),
         "x86_64" to ("alpine-minirootfs-3.24.3-x86_64.tar.gz" to "f8e1cafba9b1b283b5d30d06f9885c8d2bc161ffe9083ade8e2e157813a53407"),
     )
-    private val PACKAGES = listOf("qemu-system-aarch64", "qemu-system-x86_64", "qemu-img", "xorriso", "wimlib", "libusb")
+    private val PACKAGES = listOf("qemu-system-aarch64", "qemu-system-x86_64", "qemu-system-i386", "qemu-img", "xorriso", "wimlib", "libusb")
 
     sealed interface State {
         data object Missing : State
@@ -43,7 +43,7 @@ object Engine {
 
     private fun toolsUsable(root: File): Boolean =
         File(root, "usr/bin/qemu-system-aarch64").exists() &&
-        File(root, "usr/bin/qemu-system-x86_64").exists() &&
+        File(root, "usr/bin/qemu-system-x86_64").exists() &&\n        File(root, "usr/bin/qemu-system-i386").exists() &&
         File(root, "usr/bin/qemu-img").exists() &&
         File(root, "usr/bin/wimlib-imagex").exists() &&
         (File(root, "usr/lib/libusb-1.0.so.0").exists() || File(root, "usr/lib/libusb-1.0.so").exists()) &&
