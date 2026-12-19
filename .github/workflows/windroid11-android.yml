@@ -1398,7 +1398,7 @@ jobs:
                   raise SystemExit("Tiny11 Studio insertion point missing; refusing unsafe Home screen edit")
               s = s.replace(marker, marker + """
                       Spacer(Modifier.height(18.dp))
-                      Stagger(9) { ExternalVmStorageCard() }""", 1)
+                      Stagger(9) { ExternalVmStorageCard(onImportComplete = { refresh++ }) }""", 1)
           p.write_text(s)
           print("Portable external-storage VM controls integrated.")
           PY
