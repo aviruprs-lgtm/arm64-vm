@@ -10,7 +10,7 @@ pkg.mkdir(parents=True, exist_ok=True)
 (jni / "arm64-v8a").mkdir(parents=True, exist_ok=True)
 (jni / "x86_64").mkdir(parents=True, exist_ok=True)
 
-cpp = Path("../afx/probe/jit_probe.cpp").read_text()
+cpp = Path("afx/probe/jit_probe.cpp").read_text()
 cpp = cpp.replace("Java_com_windroid_afx_AfxProbe_run", "Java_io_github_jherobred_pane_AfxProbe_runNative")
 (app / "src/main/cpp").mkdir(parents=True, exist_ok=True)
 (app / "src/main/cpp/afx_jit_probe.cpp").write_text(cpp)
