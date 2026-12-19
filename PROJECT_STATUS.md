@@ -3,7 +3,7 @@
 Updated: 2026-12-19
 
 ## Current stage
-**Native ARM64 NT base source-build pipeline committed; build not yet executed.**
+**Native ARM64 NT base source-build pipeline committed; first CI execution is queued.**
 
 ## Evidence
 - Main-branch workflow: `.github/workflows/build-xp-arm64.yml`
@@ -12,7 +12,7 @@ Updated: 2026-12-19
 - Native runner: `ubuntu-24.04-arm`
 - Build commands: `./configure.sh --clang -a arm64 --release`, `ninja`, `ninja bootcd`, `ninja livecd`
 - Expected outputs: `bootcd.iso`, `livecd.iso`, source manifest and SHA-256 file
-- The GitHub connector did not report a workflow run for the commits created in this session. The build has therefore **not** been represented as successful. Open Actions → “Build native ARM64 NT base” → Run workflow to start it if automatic push execution is disabled for this repository.
+- Pull-request validation run #8: https://github.com/aviruprs-lgtm/arm64-vm/actions/runs/50503778355 (queued/pending at last check; no runner job has started yet). The build has therefore **not** been represented as successful.
 
 ## Existing WinDroid integration
 - Isolated VM runtime: `patches/XpArm64Vm.kt`
@@ -20,6 +20,7 @@ Updated: 2026-12-19
 - VNC screen: `patches/XpArm64Screen.kt`
 - QEMU boot order now prioritizes the live CD before the empty data disk.
 - The runtime downloads a release asset only after validating the GitHub-published SHA-256 digest.
+- Clean-room 32-bit x86 NT 5.1 compatibility probe added at `compat-tests/xp-nt51-baseline-x86.c`; CI compiles it as a PE artifact. Execution on ARM64 remains blocked on x86 user-mode translation.
 - Windows 11 VM storage/firmware remain separate.
 
 ## Not yet complete
