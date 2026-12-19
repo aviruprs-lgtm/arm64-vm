@@ -1,0 +1,104 @@
+name: Build native ARM64 NT base
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-xp-arm64.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-arm64-nt-base
+  cancel-in-progress: false
+
+jobs:
+  build-reactos-arm64:
+    name: Build ARM64 ReactOS source and bootable images
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ahmedarif193/reactos
+          submodules: recursive
+          path: reactos-src
+          fetch-depth: 0
+
+      - name: Record exact source revision
+        id: source
+        shell: bash
+        run: |
+          cd reactos-src
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          {
+            echo "# Source provenance"
+            echo "- Repository: https://github.com/ahmedarif193/reactos"
+            echo "- Commit: $(git rev-parse HEAD)"
+            echo "- Commit date: $(git log -1 --format=%cI)"
+          } > ../SOURCE-MANIFEST.md
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake bison flex meson ninja-build git python3 curl ccache zip unzip xz-utils
+
+      - name: Install ReactOS Build Environment
+        run: curl -fsSL https://raw.githubusercontent.com/ahmedarif193/winget-rosbe/main/rosbe-unix-bootstrap.sh | sh
+
+      - name: Configure RosBE environment
+        shell: bash
+        run: |
+          ROSBE_ROOT="$HOME/.local/opt/rosbe"
+          test -d "$ROSBE_ROOT"
+          echo "$ROSBE_ROOT/llvm-mingw/bin" >> "$GITHUB_PATH"
+          echo "$ROSBE_ROOT/mingw-gcc/i686-w64-mingw32/bin" >> "$GITHUB_PATH"
+          echo "$ROSBE_ROOT/mingw-gcc/x86_64-w64-mingw32/bin" >> "$GITHUB_PATH"
+
+      - name: Configure ARM64
+        working-directory: reactos-src
+        run: ./configure.sh --clang -a arm64 --release
+
+      - name: Compile ARM64 OS
+        working-directory: reactos-src/output-Clang-arm64-release
+        run: ninja
+
+      - name: Produce bootable images
+        working-directory: reactos-src/output-Clang-arm64-release
+        run: |
+          ninja bootcd
+          ninja livecd
+          test -s bootcd.iso
+          test -s livecd.iso
+          file bootcd.iso livecd.iso
+          sha256sum bootcd.iso livecd.iso | tee ../../IMAGE-SHA256SUMS.txt
+
+      - name: Write build manifest
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "# WinDroid ARM64 NT base"
+            echo "- Source: https://github.com/ahmedarif193/reactos"
+            echo "- Commit: ${{ steps.source.outputs.sha }}"
+            echo "- Target: AArch64"
+            echo "- Build: ./configure.sh --clang -a arm64 --release; ninja; ninja bootcd; ninja livecd"
+            echo "- This is an experimental ReactOS-derived NT base, not Microsoft Windows XP."
+          } > BUILD-MANIFEST.md
+
+      - name: Upload images and provenance
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinDroid-ARM64-NT-base-${{ steps.source.outputs.short }}
+          path: |
+            reactos-src/output-Clang-arm64-release/bootcd.iso
+            reactos-src/output-Clang-arm64-release/livecd.iso
+            IMAGE-SHA256SUMS.txt
+            SOURCE-MANIFEST.md
+            BUILD-MANIFEST.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
