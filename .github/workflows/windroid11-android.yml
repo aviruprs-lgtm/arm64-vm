@@ -83,8 +83,11 @@ jobs:
           p = Path("settings.gradle.kts")
           settings = p.read_text()
           mirror = 'maven { url = uri("https://packages.jetbrains.team/maven/p/ij/intellij-dependencies") }'
+          central_mirror = 'maven { url = uri("https://maven.aliyun.com/repository/central") }'
           if "packages.jetbrains.team/maven/p/ij/intellij-dependencies" not in settings:
               settings = settings.replace("    repositories {", "    repositories {\n        " + mirror, 2)
+          if "maven.aliyun.com/repository/central" not in settings:
+              settings = settings.replace("        mavenCentral()", "        " + central_mirror + "\n        mavenCentral()")
           p.write_text(settings)
 
           p = Path("app/build.gradle.kts")
