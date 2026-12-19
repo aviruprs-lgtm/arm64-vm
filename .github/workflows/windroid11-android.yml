@@ -40,7 +40,7 @@ jobs:
                       Stagger(8) { Tiny11StudioCard() }""", 1)
           p.write_text(s)
           PY
-      - name: Integrate isolated ReactOS ARM64 compatibility profile
+      - name: Integrate genuine Windows XP x86 guest with ARM64 translation
         working-directory: pane-source
         run: |
           set -euo pipefail
