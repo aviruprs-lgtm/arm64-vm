@@ -1208,25 +1208,15 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
-          # Install libusb explicitly and invalidate old Alpine roots so the host-device backend is present.
+          # Engine.kt already declares the complete QEMU/WIM/libusb package set and verifies
+          # the installed executables and shared library. Do not rewrite it here: doing so
+          # used to invalidate the resumable installer and break every APK build.
           p = Path("app/src/main/java/io/github/jherobred/pane/Engine.kt")
           s = p.read_text()
-          s = s.replace('private const val VERSION = "3.24.3-3-usb"', 'private const val VERSION = "3.24.3-4-native-usb"')
-          old = '"qemu-system-aarch64", "qemu-system-x86_64", "qemu-img", "xorriso", "wimlib"'
-          new = '"qemu-system-aarch64", "qemu-system-x86_64", "qemu-img", "xorriso", "wimlib", "libusb"'
-          if old not in s:
-              raise SystemExit("QEMU package list changed; refusing native USB patch")
-          s = s.replace(old, new, 1)
-          marker = '            check(File(root, "usr/bin/qemu-system-aarch64").exists() && File(root, "usr/bin/qemu-system-x86_64").exists()) { "QEMU ARM64/x86_64 binaries are missing" }'
-          check = marker + '''
-                      var hostDeviceSupported = false
-                      run(proot(ctx, listOf("qemu-system-aarch64", "-device", "usb-host,help"))) {
-                          if ("hostdevice" in it) hostDeviceSupported = true
-                      }
-                      check(hostDeviceSupported) { "This QEMU/libusb build lacks usb-host hostdevice descriptor support." }'''
-          if marker not in s:
-              raise SystemExit("QEMU install verification point missing")
-          s = s.replace(marker, check, 1)
+          required = ['"qemu-system-aarch64"', '"qemu-system-x86_64"', '"wimlib"', '"libusb"']
+          missing = [item for item in required if item not in s]
+          if missing:
+              raise SystemExit("Engine package declaration missing: " + ", ".join(missing))
           p.write_text(s)
 
           # QEMU receives the Android UsbDeviceConnection FD through procfs. The connection remains open
