@@ -1354,6 +1354,35 @@ jobs:
           else
             echo "::warning::WINDROID_DEBUG_KEYSTORE_BASE64 is not configured; this APK will use an ephemeral runner debug key and cannot receive signature-compatible OTA updates."
           fi
+      - name: Apply WinDroid Lite Windows 11 guest profile
+        working-directory: pane-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, json
+
+          vm = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
+          s = vm.read_text()
+          # On an 8 GB tablet, leave at least ~4 GB to Android, the QEMU process,
+          # translation cache and VNC renderer. Two guest CPUs avoid oversubscription.
+          s = s.replace(
+              "Runtime.getRuntime().availableProcessors().coerceAtMost(4)",
+              "Runtime.getRuntime().availableProcessors().coerceAtMost(2)", 1)
+          if "coerceAtMost(2)" not in s:
+              raise SystemExit("Could not apply two-vCPU tablet default")
+          if "totalMb >= 7_000 -> 3072" not in s:
+              raise SystemExit("Expected 3 GiB RAM profile for 8 GB tablet not found")
+          marker = '"powercfg /setactive SCHEME_CURRENT",'
+          if marker not in s:
+              raise SystemExit("First-logon power profile insertion point not found")
+          ps = Path("../patches/Win11-Lite-Profile.ps1").read_text()
+          encoded = base64.b64encode(ps.encode("utf-16le")).decode()
+          command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded
+          if "WinDroid Lite profile applied." not in s:
+              s = s.replace(marker, marker + "\\n            " + json.dumps(command) + ",", 1)
+          vm.write_text(s)
+          print("WinDroid Lite profile embedded in Windows first-logon setup.")
+          PY
       - name: Build signed debug APK
         working-directory: pane-source
         run: |
