@@ -4,6 +4,8 @@ import shutil
 root = Path("app/src/main")
 java = root / "java/io/github/jherobred/pane"
 java.mkdir(parents=True, exist_ok=True)
+# Replace the upstream engine with the resumable installer maintained in this patch set.
+shutil.copy2(Path("../patches") / "Engine.kt", java / "Engine.kt")
 for name in ("XpArm64Vm.kt", "XpArm64Service.kt", "XpArm64Screen.kt", "XpArm64Card.kt"):
     shutil.copy2(Path("../patches") / name, java / name)
 
