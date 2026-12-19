@@ -1330,6 +1330,15 @@ jobs:
               p.write_text(s)
           print("RFB writes now use a dedicated writer thread; touch/key callbacks never flush the socket.")
           PY
+      - name: Apply resumable QEMU engine installer
+        working-directory: pane-source
+        run: |
+          set -euo pipefail
+          cp ../patches/Engine.kt app/src/main/java/io/github/jherobred/pane/Engine.kt
+          grep -q 'Resuming QEMU package installation' app/src/main/java/io/github/jherobred/pane/Engine.kt
+          grep -q 'alpine.installing' app/src/main/java/io/github/jherobred/pane/Engine.kt
+          echo "Installed resumable QEMU engine patch."
+
       - name: Configure persistent update signing key (optional until repository secret is added)
         env:
           WINDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.WINDROID_DEBUG_KEYSTORE_BASE64 }}
