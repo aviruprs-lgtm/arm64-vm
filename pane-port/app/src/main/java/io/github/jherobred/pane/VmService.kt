@@ -171,8 +171,8 @@ class VmService : Service() {
             this, 1, Intent(this, VmService::class.java).setAction(SHUTDOWN), PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, "vm")
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Pane")
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("WinDroid Windows VM")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
