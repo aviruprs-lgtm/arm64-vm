@@ -9,6 +9,28 @@ shutil.copy2(Path("../patches") / "Engine.kt", java / "Engine.kt")
 for name in ("XpArm64Vm.kt", "XpArm64Service.kt", "XpArm64Screen.kt", "XpArm64Card.kt"):
     shutil.copy2(Path("../patches") / name, java / name)
 
+
+# If a device exposes /dev/kvm but QEMU rejects KVM at startup, retry the ARM64
+# Windows guest with multi-threaded TCG instead of leaving the user with a dead VM.
+vm_service = java / "VmService.kt"
+v = vm_service.read_text()
+launch = "Engine.proot(this, WindowsVm.qemuArgs(this), WindowsVm.binds(this)).start()"
+fallback = """run {
+                var candidate = Engine.proot(this, WindowsVm.qemuArgs(this), WindowsVm.binds(this)).start()
+                if (WindowsVm.preferKvm(this) && WindowsVm.kvmDeviceAccessible()) {
+                    Thread.sleep(1200)
+                    if (!candidate.isAlive) {
+                        candidate = Engine.proot(this, WindowsVm.qemuArgs(this, forceTcg = true), WindowsVm.binds(this)).start()
+                    }
+                }
+                candidate
+            }"""
+if "forceTcg = true" not in v:
+    if launch not in v:
+        raise SystemExit("VmService QEMU launch insertion point missing")
+    v = v.replace(launch, fallback, 1)
+    vm_service.write_text(v)
+
 home = java / "Home.kt"
 s = home.read_text()
 old_sig = "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit) {"
