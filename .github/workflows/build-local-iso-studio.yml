@@ -1,0 +1,46 @@
+name: Build WinDroid Local ISO Studio APK
+on:
+  push:
+    branches: [android-local-iso-builder]
+    paths:
+      - 'local-iso-studio/**'
+      - '.github/workflows/build-local-iso-studio.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Build APK
+        working-directory: local-iso-studio
+        run: |
+          gradle --version
+          gradle --no-daemon --stacktrace assembleDebug
+      - name: Verify and publish
+        run: |
+          APK=local-iso-studio/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          mkdir -p dist
+          cp "$APK" dist/WinDroid-Local-ISO-Studio.apk
+          sha256sum dist/WinDroid-Local-ISO-Studio.apk > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinDroid-Local-ISO-Studio-APK
+          path: |
+            dist/WinDroid-Local-ISO-Studio.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
