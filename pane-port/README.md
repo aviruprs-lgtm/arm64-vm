@@ -14,3 +14,5 @@ Important limits:
 Upstream: https://github.com/jherobred/Windows11-On-Mobile
 Upstream release: v0.1.2
 Original license: MIT. QEMU is GPL-2.0; proot is GPL-2.0; libtalloc is LGPL-3.0; NetKVM driver is BSD-3-Clause. See upstream notices and bundled driver license.
+
+Build target: `gradle --no-daemon :app:assembleDebug` from this directory.
