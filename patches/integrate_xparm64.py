@@ -6,24 +6,6 @@ java = root / "java/io/github/jherobred/pane"
 java.mkdir(parents=True, exist_ok=True)
 # Replace the upstream engine with the resumable installer maintained in this patch set.
 shutil.copy2(Path("../patches") / "Engine.kt", java / "Engine.kt")
-# Prefer hardware virtualization for the native ARM64 Windows 11 guest when Android
-# exposes a usable KVM device. x86 XP remains TCG because ARM KVM cannot execute x86.
-windows_vm = java / "WindowsVm.kt"
-w = windows_vm.read_text()
-if "val kvmAvailable = File(\"/dev/kvm\")" not in w:
-    tb_line = '        val tb = if (s.ramMb >= 6144) 512 else 256'
-    if tb_line not in w:
-        raise SystemExit("WindowsVm TCG code-cache insertion point missing")
-    w = w.replace(tb_line, tb_line + '''
-        // KVM can accelerate the ARM64 guest only; it cannot accelerate the x86 XP guest.
-        val kvmAvailable = File("/dev/kvm").let { it.exists() && it.canRead() && it.canWrite() }''', 1)
-    w = w.replace('''            "-accel", "tcg,thread=multi,tb-size=$tb",
-            // pauth-impdef swaps the costly standard pointer-auth cipher for a cheap one under emulation.
-            "-cpu", "max,pauth-impdef=on",''', '''            "-accel", if (kvmAvailable) "kvm" else "tcg,thread=multi,tb-size=$tb",
-            // KVM uses host CPU features; TCG uses the portable emulated ARM CPU.
-            "-cpu", if (kvmAvailable) "host" else "max,pauth-impdef=on",''', 1)
-    windows_vm.write_text(w)
-
 for name in ("XpArm64Vm.kt", "XpArm64Service.kt", "XpArm64Screen.kt", "XpArm64Card.kt"):
     shutil.copy2(Path("../patches") / name, java / name)
 
