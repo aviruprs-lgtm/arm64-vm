@@ -114,7 +114,7 @@ object ExternalVmStorage {
 }
 
 @Composable
-fun ExternalVmStorageCard() {
+fun ExternalVmStorageCard(onImportComplete: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("Save a portable Windows VM package to a USB SSD, USB drive or SD card, then restore it on another WinDroid installation.") }
@@ -130,6 +130,7 @@ fun ExternalVmStorageCard() {
         if (uri != null) scope.launch {
             busy = true
             status = runCatching { ExternalVmStorage.import(ctx, uri) }.getOrElse { "Import failed: ${it.message ?: it}" }
+            if (status.startsWith("Portable VM imported")) onImportComplete()
             busy = false
         }
     }
