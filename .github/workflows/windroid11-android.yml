@@ -1383,31 +1383,6 @@ jobs:
           vm.write_text(s)
           print("WinDroid Lite profile embedded in Windows first-logon setup.")
           PY
-      - name: Set Windows 11 IoT image as the WinDroid guest target
-        working-directory: pane-source
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("app/src/main/java/io/github/jherobred/pane/Setup.kt")
-          s = p.read_text()
-          start = s.find('        Text("Edition", color = Pane.Dim, fontSize = 13.sp)')
-          if start < 0:
-              raise SystemExit("Edition selector insertion point not found")
-          end = s.find('        Field("User name", name)', start)
-          if end < 0:
-              raise SystemExit("Account field insertion point not found")
-          replacement = '''        Text("Windows 11 IoT Enterprise ARM64", color = Pane.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Text("Use a Windows 11 IoT Enterprise ARM64 ISO. The ISO determines the edition; WinDroid does not inject a Home or Pro product key.", color = Pane.Dim, fontSize = 13.sp, lineHeight = 19.sp)
-        Spacer(Modifier.height(18.dp))
-'''
-          s = s[:start] + replacement + s[end:]
-          s = s.replace('"Get Windows 11 from Microsoft"', '"Select Windows 11 IoT Enterprise ARM64"')
-          s = s.replace('"Download the official Windows 11 Arm64 ISO (about 6 GB) in your browser and keep it in Downloads. " +\n            "Pick any language; English keeps setup fully automatic."', '"Download a Windows 11 IoT Enterprise ARM64 ISO and keep it in Downloads. The image must contain the ARM64 edition."')
-          p.write_text(s)
-          print("WinDroid setup now identifies IoT Enterprise ARM64 as the target image.")
-          PY
       - name: Integrate portable external-storage VM import and export
         working-directory: pane-source
         run: |
