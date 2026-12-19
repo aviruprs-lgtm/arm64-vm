@@ -550,7 +550,7 @@ jobs:
           if anchor not in s:
               raise SystemExit("qemuArgs() not found")
           if "fun preferKvm(ctx: Context)" not in s:
-              s = s.replace(anchor, '''    fun preferKvm(ctx: Context): Boolean = prefs(ctx).getBoolean("prefer_kvm", false)
+              s = s.replace(anchor, '''    fun preferKvm(ctx: Context): Boolean = prefs(ctx).getBoolean("prefer_kvm", true)
               fun setPreferKvm(ctx: Context, enabled: Boolean) {
                   prefs(ctx).edit().putBoolean("prefer_kvm", enabled).apply()
               }
@@ -560,10 +560,12 @@ jobs:
           ''' + anchor, 1)
 
           if "val accelArgs = if (preferKvm(ctx)" not in s:
+              s = s.replace('fun qemuArgs(ctx: Context): List<String> {',
+                            'fun qemuArgs(ctx: Context, forceTcg: Boolean = false): List<String> {', 1)
               anchor = "        val args = mutableListOf("
               if anchor not in s:
                   raise SystemExit("QEMU argument list not found")
-              s = s.replace(anchor, '''        val kvmRequested = preferKvm(ctx) && kvmDeviceAccessible()
+              s = s.replace(anchor, '''        val kvmRequested = !forceTcg && preferKvm(ctx) && kvmDeviceAccessible()
                   val accelArgs = if (kvmRequested) listOf("-accel", "kvm", "-cpu", "host")
                                   else listOf("-accel", "tcg,thread=multi,tb-size=$tb", "-cpu", "max,pauth-impdef=on")
                   File(ctx.filesDir, "qemu-acceleration.txt").writeText(
