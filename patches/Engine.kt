@@ -98,7 +98,7 @@ object Engine {
                 )
                 if (!toolsUsable(root)) {
                     state.value = State.Working("Resuming QEMU package installation", -1f)
-                    val step = Regex("""\\((\\d+)/(\\d+)\\) Installing (\\S+)""")
+                    val step = Regex("""\((\d+)/(\d+)\) Installing (\S+)""")
                     run(proot(ctx, listOf("apk", "add", "-U", "--no-progress") + PACKAGES)) { line ->
                         step.find(line)?.let {
                             val (i, n, pkg) = it.destructured
