@@ -1,6 +1,6 @@
 name: WinDroid 11 Android APK
 # Tiny11 Studio: educational component explorer, detailed risk notes and exportable recipe.
-# Rebuild with resumable QEMU installation, native USB bridge and keyless Windows Setup.
+# Build with persistent QEMU installation, native USB bridge and keyless Windows Setup.
 on:
   push:
     branches: [windroid11-build]
