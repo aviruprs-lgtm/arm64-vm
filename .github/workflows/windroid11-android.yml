@@ -236,7 +236,7 @@ jobs:
                   val session = UUID.randomUUID().toString()
                   progress("Opening Microsoft's ARM64 download page", -1f)
                   request(PAGE, PAGE)
-                  request("https://vlscppe.microsoft.com/fp/tags?org_id=y6jn8c31&session_id=$session", PAGE)
+                  request("https://vlscppe.microsoft.com/tags?org_id=y6jn8c31&session_id=$session", PAGE)
                   val skuUrl = "$CONNECTOR/getskuinformationbyproductedition?profile=$PROFILE&productEditionId=$PRODUCT_EDITION_ID&SKU=undefined&friendlyFileName=undefined&Locale=en-US&sessionID=$session"
                   progress("Requesting ARM64 language options", -1f)
                   val skuBody = request(skuUrl, PAGE)
