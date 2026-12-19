@@ -1383,6 +1383,25 @@ jobs:
           vm.write_text(s)
           print("WinDroid Lite profile embedded in Windows first-logon setup.")
           PY
+      - name: Integrate portable external-storage VM import and export
+        working-directory: pane-source
+        run: |
+          set -euo pipefail
+          cp ../patches/ExternalVmStorage.kt app/src/main/java/io/github/jherobred/pane/ExternalVmStorage.kt
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
+          s = p.read_text()
+          marker = "Stagger(8) { Tiny11StudioCard() }"
+          if "ExternalVmStorageCard()" not in s:
+              if marker not in s:
+                  raise SystemExit("Tiny11 Studio insertion point missing; refusing unsafe Home screen edit")
+              s = s.replace(marker, marker + """
+                      Spacer(Modifier.height(18.dp))
+                      Stagger(9) { ExternalVmStorageCard() }""", 1)
+          p.write_text(s)
+          print("Portable external-storage VM controls integrated.")
+          PY
       - name: Build signed debug APK
         working-directory: pane-source
         run: |
