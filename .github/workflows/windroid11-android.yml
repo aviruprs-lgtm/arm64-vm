@@ -1379,7 +1379,7 @@ jobs:
           encoded = base64.b64encode(ps.encode("utf-16le")).decode()
           command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded
           if "WinDroid Lite profile applied." not in s:
-              s = s.replace(marker, marker + "\\n            " + json.dumps(command) + ",", 1)
+              s = s.replace(marker, marker + "\n            " + json.dumps(command) + ",", 1)
           vm.write_text(s)
           print("WinDroid Lite profile embedded in Windows first-logon setup.")
           PY
