@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(afx_jit_probe LANGUAGES CXX)
+add_library(afx_jit_probe SHARED jit_probe.cpp)
+target_compile_features(afx_jit_probe PRIVATE cxx_std_17)
+target_compile_options(afx_jit_probe PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(afx_jit_probe PRIVATE log)
