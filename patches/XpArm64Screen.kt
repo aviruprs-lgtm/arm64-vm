@@ -62,13 +62,13 @@ fun XpArm64Screen(onHome: () -> Unit) {
         )
         if (!frame || vm is VmState.Failed) {
             Column(Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("WinDroid XP-ARM64", color = Color.White, fontSize = 22.sp)
+                Text("Windows XP x86 · ARM64 host", color = Color.White, fontSize = 22.sp)
                 Spacer(Modifier.height(12.dp))
                 Text(
                     when (vm) {
                         is VmState.Failed -> (vm as VmState.Failed).log
-                        VmState.Starting -> "Starting ARM64 ReactOS live image…"
-                        else -> "Waiting for the experimental ARM64 desktop…"
+                        VmState.Starting -> "Starting genuine Windows XP x86 under ARM64 translation…"
+                        else -> "Waiting for the Windows XP desktop…"
                     },
                     color = Color.LightGray, fontSize = 13.sp
                 )
