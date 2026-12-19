@@ -2,12 +2,8 @@ name: Build WinDroid Lite ARM64 ISO
 on:
   workflow_dispatch:
     inputs:
-      source_iso_url:
-        description: Direct HTTPS URL for the official Microsoft ARM64 ISO
-        required: true
-        type: string
       image_index:
-        description: Install image index (Home/Pro edition)
+        description: Windows image index to customize (1 is normally Home)
         required: true
         default: '1'
         type: string
@@ -19,22 +15,36 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - name: Install current Windows ADK Deployment Tools
+      - name: Install Windows ADK Deployment Tools
         shell: pwsh
         run: |
           $setup="$env:RUNNER_TEMP\adksetup.exe"
           Invoke-WebRequest 'https://go.microsoft.com/fwlink/?linkid=2289980' -OutFile $setup
-          Start-Process $setup -ArgumentList '/quiet','/norestart','/features','OptionId.DeploymentTools' -Wait
-      - name: Download official ARM64 ISO
+          $p=Start-Process $setup -ArgumentList '/quiet','/norestart','/features','OptionId.DeploymentTools' -Wait -PassThru
+          if($p.ExitCode -notin @(0,3010)){throw "ADK setup failed: $($p.ExitCode)"}
+      - name: Obtain official ARM64 ISO download from Microsoft
         shell: pwsh
-        env:
-          ISO_URL: ${{ inputs.source_iso_url }}
         run: |
-          $p="$env:RUNNER_TEMP\source-arm64.iso"
-          Invoke-WebRequest -Uri $env:ISO_URL -OutFile $p
-          if((Get-Item $p).Length -lt 2GB){throw 'Downloaded source is too small to be a complete Windows ISO'}
-          "ISO_PATH=$p" | Out-File $env:GITHUB_ENV -Append
-      - name: Service image and rebuild bootable ISO
+          $ErrorActionPreference='Stop'
+          $page='https://www.microsoft.com/en-us/software-download/windows11arm64'
+          $profile='606624d44113'; $edition='3324'; $session=[guid]::NewGuid().ToString()
+          $web=New-Object Microsoft.PowerShell.Commands.WebRequestSession
+          $ua='Mozilla/5.0 (Windows NT 10.0; ARM64) AppleWebKit/537.36 Chrome/131 Safari/537.36'
+          Invoke-WebRequest $page -WebSession $web -UserAgent $ua | Out-Null
+          Invoke-WebRequest "https://vlscppe.microsoft.com/tags?org_id=y6jn8c31&session_id=$session" -WebSession $web -UserAgent $ua | Out-Null
+          $skuUrl="https://www.microsoft.com/software-download-connector/api/getskuinformationbyproductedition?profile=$profile&productEditionId=$edition&SKU=undefined&friendlyFileName=undefined&Locale=en-US&sessionID=$session"
+          $skuData=Invoke-RestMethod $skuUrl -WebSession $web -Headers @{'Referer'=$page;'X-Requested-With'='XMLHttpRequest'} -UserAgent $ua
+          $sku=$skuData.Skus | Where-Object { $_.Language -eq 'en-US' } | Select-Object -First 1
+          if(!$sku){throw 'Microsoft did not return an English ARM64 SKU'}
+          $linkUrl="https://www.microsoft.com/software-download-connector/api/GetProductDownloadLinksBySku?profile=$profile&productEditionId=undefined&SKU=$($sku.Id)&friendlyFileName=undefined&Locale=en-US&sessionID=$session"
+          $links=Invoke-RestMethod $linkUrl -WebSession $web -Headers @{'Referer'=$page;'X-Requested-With'='XMLHttpRequest'} -UserAgent $ua
+          $iso=$links.ProductDownloadOptions | Where-Object { $_.Uri -match '^https://.*\.iso($|\?)' } | Select-Object -First 1
+          if(!$iso){throw 'Microsoft did not return an ARM64 ISO URL'}
+          $path="$env:RUNNER_TEMP\Windows11-ARM64.iso"
+          Invoke-WebRequest $iso.Uri -OutFile $path -UserAgent $ua
+          if((Get-Item $path).Length -lt 2GB){throw 'Microsoft ISO download is incomplete'}
+          "ISO_PATH=$path" | Out-File $env:GITHUB_ENV -Append
+      - name: Service Windows image and rebuild ISO
         shell: pwsh
         run: ./scripts/build-win11-lite-iso.ps1 -IsoPath "$env:ISO_PATH" -OutputIso "$env:RUNNER_TEMP\WinDroid-Lite-ARM64.iso" -ImageIndex ${{ inputs.image_index }}
       - uses: actions/upload-artifact@v4
