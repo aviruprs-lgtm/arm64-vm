@@ -66,4 +66,4 @@ if service not in s:
     if needle not in s: raise SystemExit("VmService manifest declaration missing")
     s = s.replace(needle, needle + "\n\n        " + service, 1)
 manifest.write_text(s)
-print("Integrated separate XP-ARM64 research profile, service and VNC screen.")
+print("Integrated genuine XP x86 guest using ARM64-hosted TCG, plus KVM probing for the native ARM64 VM.")
