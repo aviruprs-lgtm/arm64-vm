@@ -17,7 +17,8 @@ static DWORD WINAPI worker(LPVOID p) {
 int main(void) {
     OSVERSIONINFOW version;
     SYSTEM_INFO info;
-    WCHAR temp[MAX_PATH], path[MAX_PATH];
+    WCHAR temp[MAX_PATH];
+    char pathA[MAX_PATH];
     HANDLE file, thread, mutex, event;
     DWORD written = 0, read = 0;
     char payload[] = "NT51-ARM64-COMPAT";
@@ -42,9 +43,12 @@ int main(void) {
     if (reg == ERROR_SUCCESS) RegCloseKey(key);
 
     report("GetTempPathW", GetTempPathW(MAX_PATH, temp) > 0);
-    if (GetTempPathA(MAX_PATH, (LPSTR)path) > 0) {
-        lstrcatA((LPSTR)path, "windroid-nt51-test.tmp");
-        file = CreateFileA((LPCSTR)path, GENERIC_READ | GENERIC_WRITE, 0, NULL,
+    if (GetTempPathA(MAX_PATH, pathA) > 0) {
+        if (lstrlenA(pathA) + (int)sizeof("windroid-nt51-test.tmp") > MAX_PATH) {
+            report("Temporary path capacity", FALSE);
+        } else {
+        lstrcatA(pathA, "windroid-nt51-test.tmp");
+        file = CreateFileA(pathA, GENERIC_READ | GENERIC_WRITE, 0, NULL,
                            CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, NULL);
         report("CreateFile / write / read", file != INVALID_HANDLE_VALUE);
         if (file != INVALID_HANDLE_VALUE) {
@@ -54,7 +58,8 @@ int main(void) {
             report("File round-trip", written == sizeof(payload) &&
                    read == sizeof(payload) && memcmp(payload, buffer, sizeof(payload)) == 0);
             CloseHandle(file);
-            report("DeleteFile", DeleteFileA((LPCSTR)path));
+            report("DeleteFile", DeleteFileA(pathA));
+        }
         }
     } else report("GetTempPathA", FALSE);
 
