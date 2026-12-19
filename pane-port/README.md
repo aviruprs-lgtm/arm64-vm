@@ -18,3 +18,5 @@ Original license: MIT. QEMU is GPL-2.0; proot is GPL-2.0; libtalloc is LGPL-3.0;
 Build target: `gradle --no-daemon :app:assembleDebug` from this directory.
 
 Dependency resolution uses a Central mirror with Maven Central fallback.
+
+Notification icon uses the Android platform resource to keep the port self-contained.
