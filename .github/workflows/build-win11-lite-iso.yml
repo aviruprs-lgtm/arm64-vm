@@ -1,0 +1,47 @@
+name: Build WinDroid Lite ARM64 ISO
+on:
+  workflow_dispatch:
+    inputs:
+      source_iso_url:
+        description: Direct HTTPS URL for the official Microsoft ARM64 ISO
+        required: true
+        type: string
+      image_index:
+        description: Install image index (Home/Pro edition)
+        required: true
+        default: '1'
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install current Windows ADK Deployment Tools
+        shell: pwsh
+        run: |
+          $setup="$env:RUNNER_TEMP\adksetup.exe"
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/?linkid=2289980' -OutFile $setup
+          Start-Process $setup -ArgumentList '/quiet','/norestart','/features','OptionId.DeploymentTools' -Wait
+      - name: Download official ARM64 ISO
+        shell: pwsh
+        env:
+          ISO_URL: ${{ inputs.source_iso_url }}
+        run: |
+          $p="$env:RUNNER_TEMP\source-arm64.iso"
+          Invoke-WebRequest -Uri $env:ISO_URL -OutFile $p
+          if((Get-Item $p).Length -lt 2GB){throw 'Downloaded source is too small to be a complete Windows ISO'}
+          "ISO_PATH=$p" | Out-File $env:GITHUB_ENV -Append
+      - name: Service image and rebuild bootable ISO
+        shell: pwsh
+        run: ./scripts/build-win11-lite-iso.ps1 -IsoPath "$env:ISO_PATH" -OutputIso "$env:RUNNER_TEMP\WinDroid-Lite-ARM64.iso" -ImageIndex ${{ inputs.image_index }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinDroid-Lite-ARM64-ISO
+          path: |
+            ${{ runner.temp }}\WinDroid-Lite-ARM64.iso
+            ${{ runner.temp }}\WinDroid-Lite-ARM64.iso.sha256.txt
+          if-no-files-found: error
+          retention-days: 14
