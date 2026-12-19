@@ -1163,11 +1163,12 @@ jobs:
           from pathlib import Path
           engine = Path("app/src/main/java/io/github/jherobred/pane/Engine.kt")
           s = engine.read_text()
-          s = s.replace('private const val VERSION = "3.24.3-2-multiarch"', 'private const val VERSION = "3.24.3-3-usb"')
-          old = 'private val PACKAGES = listOf("qemu-system-aarch64", "qemu-system-x86_64", "qemu-img", "xorriso")'
-          new = 'private val PACKAGES = listOf("qemu-system-aarch64", "qemu-system-x86_64", "qemu-img", "xorriso", "wimlib")'
-          if old not in s: raise SystemExit("QEMU package list changed; refusing USB media patch")
-          engine.write_text(s.replace(old, new, 1))
+          # wimlib and both QEMU targets are declared in the maintained Engine.kt already.
+          # Keep this UI/media patch independent from the engine implementation.
+          required = ['"qemu-system-aarch64"', '"qemu-system-x86_64"', '"wimlib"']
+          missing = [item for item in required if item not in s]
+          if missing: raise SystemExit("Engine package declaration missing: " + ", ".join(missing))
+
 
           vm = Path("app/src/main/java/io/github/jherobred/pane/WindowsVm.kt")
           s = vm.read_text()
