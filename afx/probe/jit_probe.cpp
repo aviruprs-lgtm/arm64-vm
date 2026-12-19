@@ -1,6 +1,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
 #include <string>
 #include <sys/mman.h>
 #include <unistd.h>
