@@ -43,7 +43,8 @@ object Engine {
 
     private fun toolsUsable(root: File): Boolean =
         File(root, "usr/bin/qemu-system-aarch64").exists() &&
-        File(root, "usr/bin/qemu-system-x86_64").exists() &&\n        File(root, "usr/bin/qemu-system-i386").exists() &&
+        File(root, "usr/bin/qemu-system-x86_64").exists() &&
+        File(root, "usr/bin/qemu-system-i386").exists() &&
         File(root, "usr/bin/qemu-img").exists() &&
         File(root, "usr/bin/wimlib-imagex").exists() &&
         (File(root, "usr/lib/libusb-1.0.so.0").exists() || File(root, "usr/lib/libusb-1.0.so").exists()) &&
