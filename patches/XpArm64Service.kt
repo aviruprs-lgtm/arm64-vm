@@ -45,7 +45,7 @@ class XpArm64Service : Service() {
         }
         if (process == null) {
             stopping = false
-            startForeground(2, notification("Starting experimental ARM64 system"))
+            startForeground(2, notification("Starting Windows XP x86 translated on ARM64"))
             state.value = VmState.Starting
             thread(name = "xp-arm64-qemu") { launch() }
         }
@@ -59,7 +59,7 @@ class XpArm64Service : Service() {
         val p = try {
             Engine.proot(this, XpArm64Vm.qemuArgs(this), listOf(d.path, "/storage")).start()
         } catch (e: Exception) {
-            finish("Could not start ARM64 QEMU: ${e.message}")
+            finish("Could not start x86-to-ARM64 QEMU: ${e.message}")
             return
         }
         process = p
@@ -82,7 +82,7 @@ class XpArm64Service : Service() {
                 }
             }
             val code = p.waitFor()
-            finish(if (code == 0 || stopping) null else "ARM64 QEMU exited ($code).\n\n" + tail.joinToString("\n"))
+            finish(if (code == 0 || stopping) null else "x86-to-x86-to-ARM64 QEMU exited ($code).\n\n" + tail.joinToString("\n"))
         }
 
         thread(name = "xp-arm64-ready") {
@@ -90,7 +90,7 @@ class XpArm64Service : Service() {
                 if (process !== p) return@thread
                 if (XpArm64Vm.vnc(this).exists()) {
                     state.value = VmState.Running(System.currentTimeMillis())
-                    getSystemService(NotificationManager::class.java).notify(2, notification("Experimental ARM64 system is running"))
+                    getSystemService(NotificationManager::class.java).notify(2, notification("Windows XP x86 is running"))
                     return@thread
                 }
                 Thread.sleep(100)
@@ -114,12 +114,12 @@ class XpArm64Service : Service() {
 
     private fun notification(message: String): Notification {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("xp-arm64", "Experimental ARM64 OS", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel("xp-arm64", "Windows XP x86", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 3, Intent(this, XpArm64Service::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, "xp-arm64")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("WinDroid XP-ARM64")
+            .setContentTitle("Windows XP x86 · ARM64 host")
             .setContentText(message)
             .setContentIntent(open).setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
