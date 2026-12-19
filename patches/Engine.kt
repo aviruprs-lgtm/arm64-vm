@@ -37,7 +37,7 @@ object Engine {
 
     private fun rootfsUsable(root: File): Boolean =
         File(root, "etc/alpine-release").isFile &&
-        File(root, "usr/bin/apk").exists() &&
+        (File(root, "sbin/apk").exists() || File(root, "usr/sbin/apk").exists() || File(root, "usr/bin/apk").exists()) &&
         File(root, "bin/busybox").exists() &&
         File(root, "etc/apk").isDirectory
 
