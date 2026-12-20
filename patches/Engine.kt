@@ -16,13 +16,17 @@ import java.security.MessageDigest
 /** Alpine Linux under proot, with QEMU from Alpine packages. Installation is resumable. */
 object Engine {
     private const val ALPINE = "v3.24"
-    private const val VERSION = "3.24.4-x86xp"
+    private const val VERSION = "3.24.5-arm64-i386-optional"
     private val installLock = Mutex()
     private val ROOTFS = mapOf(
         "aarch64" to ("alpine-minirootfs-3.24.3-aarch64.tar.gz" to "4d3f80afaebd447c5591a63a73bde380a149fe8b2d85488cafabb2ff97551f50"),
         "x86_64" to ("alpine-minirootfs-3.24.3-x86_64.tar.gz" to "f8e1cafba9b1b283b5d30d06f9885c8d2bc161ffe9083ade8e2e157813a53407"),
     )
-    private val PACKAGES = listOf("qemu-system-aarch64", "qemu-system-x86_64", "qemu-system-i386", "qemu-img", "xorriso", "wimlib", "libusb")
+    private val BASE_PACKAGES = listOf("qemu-system-aarch64", "qemu-system-x86_64", "qemu-img", "xorriso", "wimlib", "libusb")
+    // Alpine does not publish qemu-system-i386 for every host architecture.
+    // The x86_64 system emulator can boot 32-bit x86 guests too.
+    private fun packagesFor(hostArch: String) =
+        if (hostArch == "x86_64") BASE_PACKAGES + "qemu-system-i386" else BASE_PACKAGES
 
     sealed interface State {
         data object Missing : State
@@ -41,10 +45,10 @@ object Engine {
         File(root, "bin/busybox").exists() &&
         File(root, "etc/apk").isDirectory
 
-    private fun toolsUsable(root: File): Boolean =
+    private fun toolsUsable(root: File, hostArch: String): Boolean =
         File(root, "usr/bin/qemu-system-aarch64").exists() &&
         File(root, "usr/bin/qemu-system-x86_64").exists() &&
-        File(root, "usr/bin/qemu-system-i386").exists() &&
+        (hostArch != "x86_64" || File(root, "usr/bin/qemu-system-i386").exists()) &&
         File(root, "usr/bin/qemu-img").exists() &&
         File(root, "usr/bin/wimlib-imagex").exists() &&
         (File(root, "usr/lib/libusb-1.0.so.0").exists() || File(root, "usr/lib/libusb-1.0.so").exists()) &&
@@ -52,7 +56,8 @@ object Engine {
 
     fun isReady(ctx: Context): Boolean {
         val r = root(ctx)
-        if (!rootfsUsable(r) || !toolsUsable(r)) return false
+        val hostArch = if (Build.SUPPORTED_ABIS.firstOrNull() == "x86_64") "x86_64" else "aarch64"
+        if (!rootfsUsable(r) || !toolsUsable(r, hostArch)) return false
         // Recover the marker if Android killed the app after apk completed but before marker commit.
         if (marker(ctx).let { !it.isFile || runCatching { it.readText() }.getOrNull() != VERSION }) {
             runCatching { writeMarker(ctx) }
@@ -100,17 +105,17 @@ object Engine {
                 File(root, "etc/apk/repositories").writeText(
                     "https://dl-cdn.alpinelinux.org/alpine/$ALPINE/main\nhttps://dl-cdn.alpinelinux.org/alpine/$ALPINE/community\n"
                 )
-                if (!toolsUsable(root)) {
+                if (!toolsUsable(root, arch)) {
                     state.value = State.Working("Resuming QEMU package installation", -1f)
                     val step = Regex("""\((\d+)/(\d+)\) Installing (\S+)""")
-                    run(proot(ctx, listOf("apk", "add", "-U", "--no-progress") + PACKAGES)) { line ->
+                    run(proot(ctx, listOf("apk", "add", "-U", "--no-progress") + packagesFor(arch))) { line ->
                         step.find(line)?.let {
                             val (i, n, pkg) = it.destructured
                             state.value = State.Working("Installing $pkg", i.toFloat() / n.toFloat())
                         }
                     }
                 }
-                check(toolsUsable(root)) {
+                check(toolsUsable(root, arch)) {
                     "QEMU installation is incomplete: expected qemu-system-aarch64, qemu-img and xorriso."
                 }
                 writeMarker(ctx)
