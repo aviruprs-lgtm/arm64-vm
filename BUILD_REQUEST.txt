@@ -1,0 +1,1 @@
+Build request: regenerate the latest WinDroid 11 Android APK from the current windroid11-build branch. This marker exists solely to trigger the configured Android CI workflow.
