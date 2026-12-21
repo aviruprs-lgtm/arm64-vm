@@ -203,7 +203,7 @@ jobs:
           end = s.index("\n\n    defaultConfig", start)
           s = s[:start] + "    compileSdk = 36" + s[end:]
           s = s.replace('applicationId = "io.github.jherobred.pane"', 'applicationId = "com.windroid.eleven"')
-          s = s.replace('versionCode = 3', 'versionCode = 2000 + (int(__import__("os").environ.get("GITHUB_RUN_NUMBER", "0")))')
+          s = s.replace('versionCode = 3', 'versionCode = 2000 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)')
           s = s.replace('versionName = "0.1.2"', 'versionName = "11.1.0-native-experimental"')
           p.write_text(s)
 
