@@ -114,14 +114,49 @@ launch = '''    private fun launch() {
         if (NativeQemu.isAvailable(this)) {
             nativeRunning = true
             val worker = thread(start = false, name = "native-qemu") {
-                val error = runCatching {
+                val nativeError = runCatching {
                     val result = NativeQemu.run(this@VmService, WindowsVm.qemuArgs(this@VmService))
                     if (result.startsWith("Error") || result.startsWith("Cannot") ||
                         result == "VM Already started") result else null
-                }.exceptionOrNull()?.let { it.message ?: it.toString() }
-                nativeRunning = false
-                nativeThread = null
-                finish(if (killed) null else error)
+                }.getOrElse { it.message ?: it.toString() }
+
+                if (nativeError != null && !killed) {
+                    // If dlopen/JNI startup fails, retain a working PRoot path instead of stranding the VM.
+                    val fallback = try {
+                        Engine.proot(this@VmService, WindowsVm.qemuArgs(this@VmService),
+                            WindowsVm.binds(this@VmService)).start()
+                    } catch (e: Exception) {
+                        nativeRunning = false
+                        finish("Native QEMU failed: $nativeError\\nPRoot fallback failed: ${e.message}")
+                        return@thread
+                    }
+                    process = fallback
+                    nativeRunning = false
+                    val tail = ArrayDeque<String>()
+                    File(dir, "qemu.log").bufferedWriter().use { log ->
+                        runCatching {
+                            fallback.inputStream.bufferedReader().forEachLine {
+                                log.appendLine(it)
+                                log.flush()
+                                tail.addLast(it)
+                                if (tail.size > 15) tail.removeFirst()
+                            }
+                        }
+                    }
+                    val code = fallback.waitFor()
+                    finish(
+                        when {
+                            code == 0 || killed -> null
+                            code == 137 -> "Android stopped Windows in the background. In Developer options, turn on " +
+                                "\\"Disable child process restrictions\\", then start Windows again.\\n\\n" + tail.joinToString("\\n")
+                            else -> "QEMU stopped with code $code.\\n\\n" + tail.joinToString("\\n")
+                        }
+                    )
+                } else {
+                    nativeRunning = false
+                    nativeThread = null
+                    finish(if (killed) null else nativeError)
+                }
             }
             nativeThread = worker
             worker.start()
