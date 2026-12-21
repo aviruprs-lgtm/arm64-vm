@@ -8,6 +8,10 @@ on:
       - ".github/workflows/native-engine.yml"
       - "NATIVE-ENGINE-EXPERIMENT.md"
 
+concurrency:
+  group: windroid-native-engine-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
