@@ -10,7 +10,19 @@ import java.io.IOException;
  */
 public final class VMExecutor {
     static {
+        // Match QubeVM's required native dependency load order.
+        System.loadLibrary("compat-qube");
+        System.loadLibrary("compat-musl");
+        System.loadLibrary("glib-2.0");
+        System.loadLibrary("pixman-1");
+        try {
+            System.loadLibrary("epoxy");
+            System.loadLibrary("virglrenderer");
+        } catch (UnsatisfiedLinkError optionalGpuUnavailable) {
+            // CPU/VNC mode remains usable without the optional VirGL stack.
+        }
         System.loadLibrary("qube");
+        System.loadLibrary("qemu-system-aarch64");
     }
 
     public native String start(
