@@ -107,7 +107,7 @@ jobs:
           # Android API 26 headers omit the memfd_create libc declaration; use the kernel syscall.
           qemu_oslib = Path("qemu/util/oslib-posix.c")
           q = qemu_oslib.read_text()
-          include = '#include "qemu/osdep.h"\\n'
+          include = '#include "qemu/osdep.h"'
           compat = """#include "qemu/osdep.h"
 
           #if defined(__ANDROID__) && __ANDROID_API__ < 30
@@ -129,8 +129,8 @@ jobs:
           }
           #endif
           """
-          if include not in q:
-              raise SystemExit("QEMU oslib-posix include anchor missing")
+          if q.count(include) != 1:
+              raise SystemExit("QEMU oslib-posix include anchor missing or ambiguous")
           qemu_oslib.write_text(q.replace(include, compat, 1))
           PY
 
