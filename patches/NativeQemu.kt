@@ -15,12 +15,17 @@ object NativeQemu {
     @Volatile private var executor: VMExecutor? = null
 
     fun isAvailable(ctx: Context): Boolean {
+        // QubeVM's native bridge is built against Android API 30. Older APK-compatible
+        // systems keep using the existing PRoot/QEMU engine.
+        if (Build.VERSION.SDK_INT < 30) return false
         if (Build.SUPPORTED_ABIS.firstOrNull() != "arm64-v8a") return false
         val dir = File(ctx.applicationInfo.nativeLibraryDir)
-        return File(dir, "libqube.so").isFile &&
-            File(dir, "libcompat-qube.so").isFile &&
-            File(dir, "libcompat-musl.so").isFile &&
-            File(dir, QEMU_LIBRARY).isFile
+        if (!File(dir, "libqube.so").isFile ||
+            !File(dir, "libcompat-qube.so").isFile ||
+            !File(dir, "libcompat-musl.so").isFile ||
+            !File(dir, QEMU_LIBRARY).isFile) return false
+        // Verify the JNI bridge and its dynamic dependencies before selecting this backend.
+        return runCatching { bridge(); true }.getOrDefault(false)
     }
 
     private fun bridge(): VMExecutor =
