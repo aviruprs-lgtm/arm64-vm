@@ -54,9 +54,15 @@ object Engine {
         (File(root, "usr/lib/libusb-1.0.so.0").exists() || File(root, "usr/lib/libusb-1.0.so").exists()) &&
         File(root, "usr/bin/xorriso").exists()
 
+    private fun hostArch(): String? = when (Build.SUPPORTED_ABIS.firstOrNull()) {
+        "x86_64" -> "x86_64"
+        "arm64-v8a" -> "aarch64"
+        else -> null // ARMv7 can install the app, but this Windows VM engine is 64-bit only.
+    }
+
     fun isReady(ctx: Context): Boolean {
+        val hostArch = hostArch() ?: return false
         val r = root(ctx)
-        val hostArch = if (Build.SUPPORTED_ABIS.firstOrNull() == "x86_64") "x86_64" else "aarch64"
         if (!rootfsUsable(r) || !toolsUsable(r, hostArch)) return false
         // Recover the marker if Android killed the app after apk completed but before marker commit.
         if (marker(ctx).let { !it.isFile || runCatching { it.readText() }.getOrNull() != VERSION }) {
@@ -77,7 +83,7 @@ object Engine {
             }
             state.value = State.Working("Preparing Alpine Linux", -1f)
             try {
-                val arch = if (Build.SUPPORTED_ABIS.firstOrNull() == "x86_64") "x86_64" else "aarch64"
+                val arch = hostArch() ?: error("This device can install WinDroid, but Windows virtualization currently requires a 64-bit Android system (ARM64 or x86_64). ARMv7 Windows support is not available in this build.")
                 val (archiveName, expectedSha) = ROOTFS.getValue(arch)
                 val root = root(ctx)
                 if (!rootfsUsable(root)) {
