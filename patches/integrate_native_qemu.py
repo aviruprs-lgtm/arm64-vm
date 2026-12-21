@@ -48,14 +48,13 @@ for source, name in license_sources:
 for required_license in ("QubeVM-COPYING.txt", "QEMU-COPYING.txt"):
     if not (license_dir / required_license).is_file():
         raise SystemExit(f"Required third-party license missing: {required_license}")
-(assets / "THIRD_PARTY_NOTICES.txt").write_text(
-    "WinDroid Native Engine includes QEMU 11.2.0 and the Android native build/JNI integration from QubeVM.\\n"
-    "QubeVM source: https://github.com/rhn-1k/QubeVM/tree/d0e26e98edc79a9862e8044781c0e9e1e0a5b062\\n"
-    "Pane source: https://github.com/jherobred/Windows11-On-Mobile/tree/4dde754cc6d1f1992f083317fe3dc6eb68e1d7d0\\n"
-    "QEMU source: https://download.qemu.org/qemu-11.2.0.tar.xz\\n"
-    "The build workflow and WinDroid integration modifications are in the aviruprs-lgtm/arm64-vm repository, branch windroid-native-engine.\\n"
-    "Applicable license texts are in the licenses/ directory.\\n"
-)
+(assets / "THIRD_PARTY_NOTICES.txt").write_text("""WinDroid Native Engine includes QEMU 11.2.0 and the Android native build/JNI integration from QubeVM.
+QubeVM source: https://github.com/rhn-1k/QubeVM/tree/d0e26e98edc79a9862e8044781c0e9e1e0a5b062
+Pane source: https://github.com/jherobred/Windows11-On-Mobile/tree/4dde754cc6d1f1992f083317fe3dc6eb68e1d7d0
+QEMU source: https://download.qemu.org/qemu-11.2.0.tar.xz
+The build workflow and WinDroid integration modifications are in the aviruprs-lgtm/arm64-vm repository, branch windroid-native-engine.
+Applicable license texts are in the licenses/ directory.
+""")
 
 java_dst = PANE / "app/src/main/java/com/max2idea/android/qube/jni/VMExecutor.java"
 java_dst.parent.mkdir(parents=True, exist_ok=True)
