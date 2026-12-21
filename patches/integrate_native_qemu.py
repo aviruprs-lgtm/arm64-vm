@@ -113,7 +113,7 @@ launch = '''    private fun launch() {
 
         if (NativeQemu.isAvailable(this)) {
             nativeRunning = true
-            nativeThread = thread(name = "native-qemu") {
+            val worker = thread(start = false, name = "native-qemu") {
                 val error = runCatching {
                     val result = NativeQemu.run(this@VmService, WindowsVm.qemuArgs(this@VmService))
                     if (result.startsWith("Error") || result.startsWith("Cannot") ||
@@ -123,6 +123,8 @@ launch = '''    private fun launch() {
                 nativeThread = null
                 finish(if (killed) null else error)
             }
+            nativeThread = worker
+            worker.start()
         } else {
             val p = try {
                 Engine.proot(this, WindowsVm.qemuArgs(this), WindowsVm.binds(this)).start()
