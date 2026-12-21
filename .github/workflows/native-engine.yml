@@ -35,7 +35,7 @@ jobs:
             flex bison gettext texinfo rsync libglib2.0-dev libpixman-1-dev zlib1g-dev \
             gtk-doc-tools glslang-tools build-essential python3 acpica-tools ninja-build \
             wget unzip xz-utils patch
-          python3 -m pip install --user --upgrade meson mako
+          python3 -m pip install --user --break-system-packages --upgrade meson mako
 
       - name: Checkout pinned QubeVM Android-QEMU build system
         run: |
