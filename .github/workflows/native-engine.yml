@@ -90,49 +90,8 @@ jobs:
           (cd glib && patch -p1 < "../patches/glib-$GLIB_VERSION.patch")
           (cd qemu/subprojects/libslirp && patch -p1 < "../../../patches/libslirp-$LIBSLIRP_VERSION.patch")
           (cd virglrenderer && patch -p1 < "../patches/virglrenderer-1.3.0-android-egl.patch")
-          # Match WinDroid's Android 8+ minimum API. This needs device smoke testing.
-          sed -i 's/^NDK_PLATFORM_API=.*/NDK_PLATFORM_API=26/' android-config/android-qube-config.mak
-          # QubeVM's optional AAudio usage hint was introduced in API 28; omit it on API 26-27.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("qube/qge-audio-jni.c")
-          s = p.read_text()
-          old = "AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);"
-          new = """#if __ANDROID_API__ >= 28
-          AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
-          #endif"""
-          if old not in s:
-              raise SystemExit("Expected AAudio usage call not found; refusing an unverified compatibility patch")
-          p.write_text(s.replace(old, new, 1))
-          # Android API 26 headers omit the memfd_create libc declaration; use the kernel syscall.
-          qemu_oslib = Path("qemu/util/oslib-posix.c")
-          q = qemu_oslib.read_text()
-          include = '#include "qemu/osdep.h"'
-          compat = """#include "qemu/osdep.h"
-
-          #if defined(__ANDROID__) && __ANDROID_API__ < 30
-          #include <sys/syscall.h>
-          #ifndef __NR_memfd_create
-          #if defined(__aarch64__)
-          #define __NR_memfd_create 279
-          #elif defined(__x86_64__)
-          #define __NR_memfd_create 319
-          #endif
-          #endif
-          static int memfd_create(const char *name, unsigned int flags) {
-          #ifdef __NR_memfd_create
-              return (int)syscall(__NR_memfd_create, name, flags);
-          #else
-              errno = ENOSYS;
-              return -1;
-          #endif
-          }
-          #endif
-          """
-          if q.count(include) != 1:
-              raise SystemExit("QEMU oslib-posix include anchor missing or ambiguous")
-          qemu_oslib.write_text(q.replace(include, compat, 1))
-          PY
+          # QubeVM native runtime requires Android 11/API 30; the APK itself retains minSdk 26 and falls back on older systems.
+          sed -i 's/^NDK_PLATFORM_API=.*/NDK_PLATFORM_API=30/' android-config/android-qube-config.mak
 
       - name: Build native ARM64 QEMU libraries (no KVM)
         working-directory: native-src/qubevm/src/main/jni
