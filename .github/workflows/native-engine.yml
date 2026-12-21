@@ -94,7 +94,9 @@ jobs:
           p = Path("qube/qge-audio-jni.c")
           s = p.read_text()
           old = "AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);"
-          new = "#if __ANDROID_API__ >= 28\n\t" + old + "\n#endif"
+          new = """#if __ANDROID_API__ >= 28
+          AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
+          #endif"""
           if old not in s:
               raise SystemExit("Expected AAudio usage call not found; refusing an unverified compatibility patch")
           p.write_text(s.replace(old, new, 1))
