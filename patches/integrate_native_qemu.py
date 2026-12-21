@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Integrate the experimental QubeVM native QEMU libraries into the Pane-based WinDroid app."""
+from pathlib import Path
+import shutil
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+PANE = Path(sys.argv[1]).resolve()
+NATIVE = Path(sys.argv[2]).resolve()
+
+def replace_once(text: str, old: str, new: str, label: str) -> str:
+    count = text.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one match, found {count}")
+    return text.replace(old, new, 1)
+
+src_libs = NATIVE / "qubevm/src/main/libs/arm64-v8a"
+dst_libs = PANE / "app/src/main/jniLibs/arm64-v8a"
+if not src_libs.is_dir():
+    raise SystemExit(f"Native library output directory missing: {src_libs}")
+required = ("libqube.so", "libcompat-qube.so", "libcompat-musl.so",
+            "libqemu-system-aarch64.so", "libqemu-system-x86_64.so")
+for name in required:
+    source = src_libs / name
+    if not source.is_file() or source.stat().st_size == 0:
+        raise SystemExit(f"Required native QEMU component missing: {source}")
+dst_libs.mkdir(parents=True, exist_ok=True)
+for source in src_libs.glob("*.so"):
+    shutil.copy2(source, dst_libs / source.name)
+
+java_dst = PANE / "app/src/main/java/com/max2idea/android/qube/jni/VMExecutor.java"
+java_dst.parent.mkdir(parents=True, exist_ok=True)
+shutil.copy2(ROOT / "patches/NativeQemuVmExecutor.java", java_dst)
+kotlin_dst = PANE / "app/src/main/java/io/github/jherobred/pane/NativeQemu.kt"
+shutil.copy2(ROOT / "patches/NativeQemu.kt", kotlin_dst)
+
+windows_vm = PANE / "app/src/main/java/io/github/jherobred/pane/WindowsVm.kt"
+w = windows_vm.read_text()
+needle = '        val tb = if (s.ramMb >= 6144) 512 else 256\n'
+insert = needle + '''        val firmwareCode = if (NativeQemu.isAvailable(ctx)) {
+            val target = File(ctx.filesDir, "native-qemu/edk2-aarch64-code.fd")
+            if (!target.isFile) {
+                val source = File(Engine.root(ctx), "usr/share/qemu/edk2-aarch64-code.fd")
+                check(source.isFile) { "UEFI firmware is missing: ${source.path}" }
+                target.parentFile?.mkdirs()
+                source.copyTo(target, overwrite = true)
+            }
+            target.absolutePath
+        } else "/usr/share/qemu/edk2-aarch64-code.fd"
+'''
+w = replace_once(w, needle, insert, "WindowsVm firmware selector")
+w = replace_once(w,
+    '"-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/qemu/edk2-aarch64-code.fd",',
+    '"-drive", "if=pflash,format=raw,readonly=on,file=$firmwareCode",',
+    "WindowsVm native UEFI path")
+windows_vm.write_text(w)
+
+service = PANE / "app/src/main/java/io/github/jherobred/pane/VmService.kt"
+s = service.read_text()
+s = replace_once(s,
+    '    @Volatile private var process: Process? = null\n',
+    '    @Volatile private var process: Process? = null\n'
+    '    @Volatile private var nativeThread: Thread? = null\n'
+    '    @Volatile private var nativeRunning = false\n',
+    "VmService native session state")
+s = replace_once(s,
+    '            KILL -> {\n'
+    '                killed = true\n'
+    '                // proot shrugs off SIGTERM. Ask QEMU to quit; SIGKILL proot (and its children) if that fails.\n'
+    '                thread {\n'
+    '                    runCatching { qmp(this, "quit") }\n'
+    '                    Thread.sleep(3000)\n'
+    '                    process?.destroyForcibly()\n'
+    '                }\n'
+    '            }\n',
+    '            KILL -> {\n'
+    '                killed = true\n'
+    '                if (nativeRunning) {\n'
+    '                    thread { runCatching { NativeQemu.stop() } }\n'
+    '                } else {\n'
+    '                    thread {\n'
+    '                        runCatching { qmp(this, "quit") }\n'
+    '                        Thread.sleep(3000)\n'
+    '                        process?.destroyForcibly()\n'
+    '                    }\n'
+    '                }\n'
+    '            }\n',
+    "VmService native stop handling")
+s = replace_once(s,
+    '            else -> if (process == null && !launching) {\n',
+    '            else -> if (process == null && !nativeRunning && nativeThread == null && !launching) {\n',
+    "VmService duplicate-start guard")
+
+start = s.index("    private fun launch() {")
+end = s.index("\n    private fun finish(error: String?) {", start)
+launch = '''    private fun launch() {
+        val dir = WindowsVm.dir(this)
+        File(dir, "vnc.sock").delete()
+        File(dir, "qmp.sock").delete()
+        val fresh = WindowsVm.isDiskFresh(this)
+        try {
+            if (fresh) {
+                WindowsVm.resetFirmware(this)
+                WindowsVm.prepareSetupDisc(this)
+            }
+        } catch (e: Exception) {
+            finish("Couldn't prepare Windows boot media: ${e.message}")
+            return
+        }
+
+        wakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pane:windows").apply { acquire() }
+
+        if (NativeQemu.isAvailable(this)) {
+            nativeRunning = true
+            nativeThread = thread(name = "native-qemu") {
+                val error = runCatching {
+                    val result = NativeQemu.run(this@VmService, WindowsVm.qemuArgs(this@VmService))
+                    if (result.startsWith("Error") || result.startsWith("Cannot") ||
+                        result == "VM Already started") result else null
+                }.exceptionOrNull()?.let { it.message ?: it.toString() }
+                nativeRunning = false
+                nativeThread = null
+                finish(if (killed) null else error)
+            }
+        } else {
+            val p = try {
+                Engine.proot(this, WindowsVm.qemuArgs(this), WindowsVm.binds(this)).start()
+            } catch (e: Exception) {
+                finish("Couldn't start QEMU: ${e.message}")
+                return
+            }
+            process = p
+            thread(name = "qemu-output") {
+                val tail = ArrayDeque<String>()
+                File(dir, "qemu.log").bufferedWriter().use { log ->
+                    runCatching {
+                        p.inputStream.bufferedReader().forEachLine {
+                            log.appendLine(it)
+                            log.flush()
+                            tail.addLast(it)
+                            if (tail.size > 15) tail.removeFirst()
+                        }
+                    }
+                }
+                val code = p.waitFor()
+                finish(
+                    when {
+                        code == 0 || killed -> null
+                        code == 137 -> "Android stopped Windows in the background. In Developer options, turn on " +
+                            "\\"Disable child process restrictions\\", then start Windows again.\\n\\n" + tail.joinToString("\\n")
+                        else -> "QEMU stopped with code $code.\\n\\n" + tail.joinToString("\\n")
+                    }
+                )
+            }
+        }
+
+        thread(name = "qemu-ready") {
+            val vnc = File(dir, "vnc.sock")
+            repeat(600) {
+                if (!isSessionActive()) return@thread
+                if (vnc.exists()) {
+                    state.value = VmState.Running(System.currentTimeMillis())
+                    getSystemService(NotificationManager::class.java).notify(1, notification("Windows 11 is running"))
+                    if (fresh) repeat(200) {
+                        if (!isSessionActive()) return@thread
+                        runCatching { qmp(this, "send-key", """{"keys":[{"type":"qcode","data":"ret"}]}""") }
+                        Thread.sleep(1500)
+                    }
+                    return@thread
+                }
+                Thread.sleep(100)
+            }
+        }
+    }
+
+    private fun isSessionActive(): Boolean = process != null || nativeRunning
+'''
+s = s[:start] + launch + s[end:]
+s = replace_once(s,
+    '    private fun finish(error: String?) {\n        process = null\n',
+    '    private fun finish(error: String?) {\n        process = null\n        nativeRunning = false\n        nativeThread = null\n',
+    "VmService finish state")
+s = replace_once(s,
+    '    override fun onDestroy() {\n        process?.destroyForcibly()\n',
+    '    override fun onDestroy() {\n        process?.destroyForcibly()\n        if (nativeRunning) runCatching { NativeQemu.stop() }\n',
+    "VmService destruction")
+service.write_text(s)
+
+print("Integrated native QEMU JNI runtime, ARM64 libraries, UEFI path, and PRoot fallback.")
+print(f"Packaged {len(list(dst_libs.glob('*.so')))} ARM64 shared libraries.")
