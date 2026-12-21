@@ -2,38 +2,40 @@
 
 ## Goal
 
-Build a native Android ARM64 QEMU backend independently of the existing Alpine + PRoot engine. This branch is experimental and does not replace the working `windroid11-build` branch.
+Provide an Android-native QEMU execution path for WinDroid while preserving the existing Alpine + PRoot engine as a fallback. This work remains isolated on the `windroid-native-engine` branch; the stable `windroid11-build` branch is unchanged.
 
-## Build provenance
+## Pinned build inputs
 
 - QEMU: 11.2.0
-- Android build integration: [rhn-1k/QubeVM](https://github.com/rhn-1k/QubeVM), pinned to commit `d0e26e98edc79a9862e8044781c0e9e1e0a5b062`
+- Android integration and JNI executor: [rhn-1k/QubeVM](https://github.com/rhn-1k/QubeVM), pinned to commit `d0e26e98edc79a9862e8044781c0e9e1e0a5b062`
+- Pane app source: [jherobred/Windows11-On-Mobile](https://github.com/jherobred/Windows11-On-Mobile), pinned to commit `4dde754cc6d1f1992f083317fe3dc6eb68e1d7d0`
 - Android NDK: r30
-- Host ABI: `arm64-v8a`
+- Native host ABI: `arm64-v8a`
 - Guest targets: `aarch64-softmmu`, `x86_64-softmmu`
-- Android API target: 26, lowered from QubeVM's default API 30 to match WinDroid's minSdk 26; device compatibility must be tested.
+- Native library API target: Android 11 / API 30 (QubeVM's supported baseline)
+- APK minSdk: API 26; native backend is selected only on ARM64 Android API 30+, older API levels retain the PRoot path.
 - Acceleration: TCG only; KVM explicitly disabled.
-- Build output: GitHub Actions artifact `WinDroid-Native-QEMU-ARM64-experimental`
+- Experimental APK package ID: `com.windroid.eleven.experimental` so it can be installed alongside the stable WinDroid app.
 
-## Why this is a separate branch
+## Runtime integration
 
-The current WinDroid engine invokes QEMU as an executable inside Alpine through PRoot. QubeVM builds QEMU as Android-native shared libraries and provides a JNI executor, Android compatibility hooks, and display integration.
+The experimental APK packages QubeVM's Android-native QEMU shared libraries and JNI executor. WinDroid calls the native bridge from its foreground VM service, using the existing VNC/RFB display and QMP control sockets. UEFI firmware is copied from the installed QEMU utility root to an Android-visible app directory before native launch.
 
-A native QEMU shared library is not interchangeable with the existing `qemu-system-aarch64` executable. It must be invoked through a compatible JNI bridge, and QEMU's Android compatibility hooks, dependencies, firmware paths, storage paths, input, and display lifecycle must be integrated. This first milestone builds and validates the native libraries without changing the existing Windows VM launch path.
+The Alpine/PRoot installation remains in place for utilities such as `qemu-img` and `xorriso`, and as a fallback when the native backend is unavailable. On API 26-29 or non-ARM64 hosts, the native backend is not selected.
 
 ## Acceptance gates
 
-1. CI produces AArch64 ELF shared libraries and verifies both ARM64 guest-system targets.
-2. Inspect all required shared-library dependencies and confirm 16 KB page alignment.
-3. Integrate a WinDroid-owned JNI bridge and QEMU lifecycle controller.
-4. Smoke-test booting an ARM64 Linux guest on Android before trying Windows 11 IoT.
-5. Compare boot time, CPU load, RAM, thermal behaviour, graphics responsiveness, and stability against the current PRoot/QEMU engine on the same device and VM settings.
-6. Only make the native engine the default after successful device testing. Keep the PRoot engine as rollback fallback.
+1. CI builds and verifies ARM64 ELF shared libraries for both guest targets.
+2. CI builds and signs the experimental APK with the JNI bridge and native dependencies packaged.
+3. Verify JNI library loading and boot an ARM64 Linux guest on an Android 11+ ARM64 device.
+4. Boot Windows 11 IoT ARM64 using the same VM settings and disk image as the stable build.
+5. Compare startup time, CPU load, RAM, thermal behaviour, graphics responsiveness, and stability against the PRoot/QEMU engine on the same device.
+6. Keep the native engine experimental until on-device tests pass; stable WinDroid remains unchanged.
 
 ## Performance expectations
 
-This removes the Alpine package installation and PRoot process-launch layer from the VM path. It does **not** remove QEMU TCG translation, and therefore does not guarantee a large guest CPU performance improvement. Windows ARM64 on an ARM64 host still requires a VM monitor and virtual devices; without usable KVM/Gunyah/other host acceleration, TCG remains software emulation.
+This removes Alpine's QEMU package installation from the VM launch path and avoids running the VM emulator under PRoot. It does **not** remove QEMU TCG translation. Without usable KVM, Gunyah, or another supported host accelerator, the guest CPU still runs through software translation. A measurable performance gain is not assumed until the same-device benchmark is completed.
 
-## Licensing
+## Licensing and provenance
 
-The build uses QEMU (GPL-2.0) and the QubeVM Android build integration (GPL-3.0). Before distributing a combined APK, preserve all applicable notices and provide the corresponding source and build modifications required by those licenses. No binaries from the uploaded AgentVM or iDroid APKs are copied into this branch.
+The build uses QEMU (GPL-2.0-or-later) and the QubeVM Android integration (GPL-3.0). Preserve their license notices and corresponding source/build modifications when redistributing the experimental APK. No native binaries from the uploaded AgentVM or iDroid APKs are copied into this branch.
