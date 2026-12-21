@@ -149,7 +149,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: jherobred/Windows11-On-Mobile
-          ref: main
+          ref: 4dde754cc6d1f1992f083317fe3dc6eb68e1d7d0
           path: pane-source
 
       - name: Integrate native QEMU JNI backend and preserve ARMv7 install path
