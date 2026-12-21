@@ -104,6 +104,34 @@ jobs:
           if old not in s:
               raise SystemExit("Expected AAudio usage call not found; refusing an unverified compatibility patch")
           p.write_text(s.replace(old, new, 1))
+          # Android API 26 headers omit the memfd_create libc declaration; use the kernel syscall.
+          qemu_oslib = Path("qemu/util/oslib-posix.c")
+          q = qemu_oslib.read_text()
+          include = '#include "qemu/osdep.h"\\n'
+          compat = """#include "qemu/osdep.h"
+
+          #if defined(__ANDROID__) && __ANDROID_API__ < 30
+          #include <sys/syscall.h>
+          #ifndef __NR_memfd_create
+          #if defined(__aarch64__)
+          #define __NR_memfd_create 279
+          #elif defined(__x86_64__)
+          #define __NR_memfd_create 319
+          #endif
+          #endif
+          static int memfd_create(const char *name, unsigned int flags) {
+          #ifdef __NR_memfd_create
+              return (int)syscall(__NR_memfd_create, name, flags);
+          #else
+              errno = ENOSYS;
+              return -1;
+          #endif
+          }
+          #endif
+          """
+          if include not in q:
+              raise SystemExit("QEMU oslib-posix include anchor missing")
+          qemu_oslib.write_text(q.replace(include, compat, 1))
           PY
 
       - name: Build native ARM64 QEMU libraries (no KVM)
