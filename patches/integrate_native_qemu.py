@@ -28,6 +28,35 @@ dst_libs.mkdir(parents=True, exist_ok=True)
 for source in src_libs.glob("*.so"):
     shutil.copy2(source, dst_libs / source.name)
 
+# Preserve third-party notices inside the APK alongside the native libraries.
+assets = PANE / "app/src/main/assets"
+license_dir = assets / "licenses"
+license_dir.mkdir(parents=True, exist_ok=True)
+license_sources = (
+    (NATIVE / "COPYING", "QubeVM-COPYING.txt"),
+    (NATIVE / "qubevm/src/main/jni/qemu/COPYING", "QEMU-COPYING.txt"),
+    (NATIVE / "qubevm/src/main/jni/glib/COPYING", "GLib-COPYING.txt"),
+    (NATIVE / "qubevm/src/main/jni/pixman/COPYING", "Pixman-COPYING.txt"),
+    (NATIVE / "qubevm/src/main/jni/libffi/LICENSE", "libffi-LICENSE.txt"),
+    (NATIVE / "qubevm/src/main/jni/libepoxy/COPYING", "libepoxy-COPYING.txt"),
+    (NATIVE / "qubevm/src/main/jni/virglrenderer/COPYING", "Virglrenderer-COPYING.txt"),
+    (NATIVE / "qubevm/src/main/jni/qemu/subprojects/libslirp/COPYING", "libslirp-COPYING.txt"),
+)
+for source, name in license_sources:
+    if source.is_file():
+        shutil.copy2(source, license_dir / name)
+for required_license in ("QubeVM-COPYING.txt", "QEMU-COPYING.txt"):
+    if not (license_dir / required_license).is_file():
+        raise SystemExit(f"Required third-party license missing: {required_license}")
+(assets / "THIRD_PARTY_NOTICES.txt").write_text(
+    "WinDroid Native Engine includes QEMU 11.2.0 and the Android native build/JNI integration from QubeVM.\\n"
+    "QubeVM source: https://github.com/rhn-1k/QubeVM/tree/d0e26e98edc79a9862e8044781c0e9e1e0a5b062\\n"
+    "Pane source: https://github.com/jherobred/Windows11-On-Mobile/tree/4dde754cc6d1f1992f083317fe3dc6eb68e1d7d0\\n"
+    "QEMU source: https://download.qemu.org/qemu-11.2.0.tar.xz\\n"
+    "The build workflow and WinDroid integration modifications are in the aviruprs-lgtm/arm64-vm repository, branch windroid-native-engine.\\n"
+    "Applicable license texts are in the licenses/ directory.\\n"
+)
+
 java_dst = PANE / "app/src/main/java/com/max2idea/android/qube/jni/VMExecutor.java"
 java_dst.parent.mkdir(parents=True, exist_ok=True)
 shutil.copy2(ROOT / "patches/NativeQemuVmExecutor.java", java_dst)
