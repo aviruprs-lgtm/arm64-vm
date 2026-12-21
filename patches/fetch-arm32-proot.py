@@ -1,76 +1,43 @@
-"""Fetch Termux ARMv7 PRoot runtime binaries and package them as Android JNI libraries.
+"""Restore a pinned, checksum-verified Termux ARMv7 PRoot runtime.
 
-The ARMv7 ABI is named 'arm' in Termux package indexes and 'armeabi-v7a' in Android.
-All downloaded Debian packages are SHA-256 checked against the live signed repository index.
+The upstream Termux rolling package index no longer exposes the legacy ARM package set.
+This pulls a pinned mirror archive and verifies every binary before packaging it.
 """
 import hashlib, io, pathlib, tarfile, urllib.request
 
-REPO = "https://packages.termux.dev/apt/termux-main/"
-ARCH = "arm"
+ARCHIVE_URL = "https://raw.githubusercontent.com/Chevey339/kelivo/master/dependencies/termux/proot-5.1.107.92.tar.xz"
 ABI = "armeabi-v7a"
-WANTED = {
-    "usr/bin/proot": "libproot.so",
-    "usr/libexec/proot/loader": "libproot-loader.so",
-    "usr/lib/libtalloc.so.2.5.0": "libtalloc.so",
-    "usr/lib/libandroid-shmem.so": "libandroid-shmem.so",
-}
 ROOT = pathlib.Path("app/src/main/jniLibs") / ABI
+EXPECTED = {
+    "libproot_exec.so": "efb41b19b15aaa13b4498cde3ca051fed8e2c39ae5d8d21f308c07934a0eb215",
+    "libproot_loader.so": "c64fcdc4e487ac6ec39955faf0049235258cbe284a6255797945817dd7c36198",
+    "libtalloc.so": "3dcee54ca8c49689d1324269af92bc322cdbdadea801830cb7ff8516e74758c5",
+    "libandroid-shmem.so": "ef35602fa6c8bca9081af1594fabeacbd98b6e8921dd6be54484291933b8040f",
+}
+RENAMES = {
+    "libproot_exec.so": "libproot.so",
+    "libproot_loader.so": "libproot-loader.so",
+    "libtalloc.so": "libtalloc.so",
+    "libandroid-shmem.so": "libandroid-shmem.so",
+}
 
-
-def package_index():
-    url = f"{REPO}dists/stable/main/binary-{ARCH}/Packages"
-    data = urllib.request.urlopen(url, timeout=45).read().decode()
-    result = {}
-    for stanza in data.split("\\n\\n"):
-        fields = {}
-        for line in stanza.splitlines():
-            if ": " in line:
-                k, v = line.split(": ", 1)
-                fields[k] = v
-        if fields.get("Package"):
-            result[fields["Package"]] = fields
-    return result
-
-
-def deb_files(data):
-    pos = 8
-    while pos < len(data):
-        header = data[pos:pos + 60]
-        if len(header) < 60:
-            break
-        name = header[:16].decode().strip()
-        size = int(header[48:58].decode().strip())
-        body = data[pos + 60:pos + 60 + size]
-        pos += 60 + size + (size & 1)
-        if name.startswith("data.tar"):
-            with tarfile.open(fileobj=io.BytesIO(body)) as archive:
-                for member in archive.getmembers():
-                    if member.isfile():
-                        path = member.name.split("com.termux/files/", 1)[-1]
-                        yield path, archive.extractfile(member).read()
-
-
-index = package_index()
-ROOT.mkdir(parents=True, exist_ok=True)
-for package in ("proot", "libtalloc", "libandroid-shmem"):
-    meta = index.get(package)
-    if not meta:
-        raise SystemExit(f"ARMv7 Termux package is unavailable: {package}")
-    blob = urllib.request.urlopen(REPO + meta["Filename"], timeout=60).read()
-    digest = hashlib.sha256(blob).hexdigest()
-    if digest != meta["SHA256"]:
-        raise SystemExit(f"SHA-256 mismatch for {package}: {digest}")
-    found = set()
-    for path, content in deb_files(blob):
-        if path in WANTED:
-            if path.endswith("libtalloc.so.2.5.0"):
-                content = content.replace(b"libtalloc.so.2\\0", b"libtalloc.so\\0\\0\\0")
-            (ROOT / WANTED[path]).write_bytes(content)
-            found.add(path)
-    missing = set(WANTED) - found
-    # Packages contain different subsets of the four runtime files.
-    print(f"Fetched {package} {meta['Version']} for {ABI}; extracted {sorted(found)}")
-for name in WANTED.values():
-    path = ROOT / name
-    if not path.is_file() or path.stat().st_size == 0:
-        raise SystemExit(f"Missing required ARMv7 runtime library: {path}")
+print(f"Downloading pinned ARMv7 PRoot runtime from {ARCHIVE_URL}")
+archive_bytes = urllib.request.urlopen(ARCHIVE_URL, timeout=90).read()
+with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:xz") as archive:
+    members = archive.getmembers()
+    ROOT.mkdir(parents=True, exist_ok=True)
+    for source_name, expected in EXPECTED.items():
+        suffix = f"{ABI}/{source_name}"
+        matches = [m for m in members if m.isfile() and m.name.endswith(suffix)]
+        if len(matches) != 1:
+            raise SystemExit(f"Expected exactly one archived {suffix}; found {len(matches)}")
+        member = matches[0]
+        data = archive.extractfile(member).read()
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != expected:
+            raise SystemExit(f"SHA-256 mismatch for {source_name}: {actual}")
+        target = ROOT / RENAMES[source_name]
+        target.write_bytes(data)
+        target.chmod(0o755)
+        print(f"Verified {source_name} -> {target}")
+print("ARMv7 PRoot runtime verified and ready for APK packaging.")
