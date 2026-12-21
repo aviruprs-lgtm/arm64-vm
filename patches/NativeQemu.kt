@@ -19,6 +19,7 @@ object NativeQemu {
         val dir = File(ctx.applicationInfo.nativeLibraryDir)
         return File(dir, "libqube.so").isFile &&
             File(dir, "libcompat-qube.so").isFile &&
+            File(dir, "libcompat-musl.so").isFile &&
             File(dir, QEMU_LIBRARY).isFile
     }
 
