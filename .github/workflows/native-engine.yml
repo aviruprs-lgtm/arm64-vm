@@ -88,6 +88,17 @@ jobs:
           (cd virglrenderer && patch -p1 < "../patches/virglrenderer-1.3.0-android-egl.patch")
           # Match WinDroid's Android 8+ minimum API. This needs device smoke testing.
           sed -i 's/^NDK_PLATFORM_API=.*/NDK_PLATFORM_API=26/' android-config/android-qube-config.mak
+          # QubeVM's optional AAudio usage hint was introduced in API 28; omit it on API 26-27.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("qube/qge-audio-jni.c")
+          s = p.read_text()
+          old = "AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);"
+          new = "#if __ANDROID_API__ >= 28\\n\\t" + old + "\\n#endif"
+          if old not in s:
+              raise SystemExit("Expected AAudio usage call not found; refusing an unverified compatibility patch")
+          p.write_text(s.replace(old, new, 1))
+          PY
 
       - name: Build native ARM64 QEMU libraries (no KVM)
         working-directory: native-src/qubevm/src/main/jni
