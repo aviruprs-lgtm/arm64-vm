@@ -22,7 +22,7 @@ object Engine {
 
     private fun log(line: String) {
         val target = activeLog ?: return
-        synchronized(target) { target.appendText("${System.currentTimeMillis()} $line\\n") }
+        synchronized(target) { target.appendText("${System.currentTimeMillis()} $line\n") }
     }
 
     fun logText(ctx: Context): String = File(ctx.filesDir, "engine-install.log").let {
@@ -92,7 +92,7 @@ object Engine {
                 return@withLock
             }
             activeLog = File(ctx.filesDir, "engine-install.log").also {
-                it.writeText("WinDroid engine installation\\nAndroid API: ${Build.VERSION.SDK_INT}\\nABIs: ${Build.SUPPORTED_ABIS.joinToString()}\\n")
+                it.writeText("WinDroid engine installation\nAndroid API: ${Build.VERSION.SDK_INT}\nABIs: ${Build.SUPPORTED_ABIS.joinToString()}\n")
             }
             log("Starting engine install; Alpine=$ALPINE version=$VERSION")
             state.value = State.Working("Preparing Alpine Linux", -1f)
@@ -126,13 +126,23 @@ object Engine {
                     "https://dl-cdn.alpinelinux.org/alpine/$ALPINE/main\nhttps://dl-cdn.alpinelinux.org/alpine/$ALPINE/community\n"
                 )
                 if (!toolsUsable(root, arch)) {
-                    state.value = State.Working("Resuming QEMU package installation", -1f)
-                    val step = Regex("""\((\d+)/(\d+)\) Installing (\S+)""")
-                    run(proot(ctx, listOf("apk", "add", "-U", "--no-progress") + packagesFor(arch))) { line ->
-                        step.find(line)?.let {
-                            val (i, n, pkg) = it.destructured
-                            state.value = State.Working("Installing $pkg", i.toFloat() / n.toFloat())
+                    state.value = State.Working("Refreshing Alpine package indexes", -1f)
+                    log("Refreshing APK indexes")
+                    run(proot(ctx, listOf("apk", "update")))
+                    val packages = packagesFor(arch)
+                    packages.forEachIndexed { index, pkg ->
+                        if (pkg == "qemu-system-aarch64" && File(root, "usr/bin/qemu-system-aarch64").isFile) return@forEachIndexed
+                        state.value = State.Working("Installing $pkg", index.toFloat() / packages.size)
+                        log("Installing package: $pkg")
+                        try {
+                            run(proot(ctx, listOf("apk", "add", "--no-progress", pkg))) { line ->
+                                log(line)
+                            }
+                        } catch (failure: Exception) {
+                            log("PACKAGE FAILURE [$pkg]: ${failure.message}")
+                            throw IllegalStateException("Could not install $pkg. Tap Copy log and send the diagnostic text.\\n${failure.message}", failure)
                         }
+                        log("Installed package: $pkg")
                     }
                 }
                 check(toolsUsable(root, arch)) {
