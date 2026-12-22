@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/native-engine.yml"
       - "NATIVE-ENGINE-EXPERIMENT.md"
+      - "patches/**"
 
 concurrency:
   group: windroid-native-engine-${{ github.ref }}
