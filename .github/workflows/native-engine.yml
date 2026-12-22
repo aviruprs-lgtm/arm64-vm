@@ -44,10 +44,16 @@ jobs:
 
       - name: Checkout pinned QubeVM Android-QEMU build system
         run: |
-          git clone https://github.com/rhn-1k/QubeVM.git native-src
-          cd native-src
-          git checkout "$QUBEVM_COMMIT"
-          test "$(git rev-parse HEAD)" = "$QUBEVM_COMMIT"
+          # Download the exact pinned source snapshot. A normal git checkout of this
+          # valid upstream commit fails because the remote pack omits its tree object.
+          mkdir -p native-src
+          curl --fail --location --retry 3 \
+            "https://codeload.github.com/rhn-1k/QubeVM/tar.gz/$QUBEVM_COMMIT" \
+            -o qubevm-source.tar.gz
+          tar -xzf qubevm-source.tar.gz --strip-components=1 -C native-src
+          test -f native-src/qubevm/src/main/jni/Makefile
+          test -f native-src/qubevm/src/main/jni/android-config/android-qube-config.mak
+          echo "Using QubeVM source snapshot $QUBEVM_COMMIT"
 
       - name: Install Android NDK r30
         run: |
