@@ -18,6 +18,16 @@ object Engine {
     private const val ALPINE = "v3.24"
     private const val VERSION = "3.24.5-arm64-i386-optional"
     private val installLock = Mutex()
+    @Volatile private var activeLog: File? = null
+
+    private fun log(line: String) {
+        val target = activeLog ?: return
+        synchronized(target) { target.appendText("${System.currentTimeMillis()} $line\\n") }
+    }
+
+    fun logText(ctx: Context): String = File(ctx.filesDir, "engine-install.log").let {
+        if (it.isFile) it.readText() else "No engine installation log exists yet."
+    }
     private val ROOTFS = mapOf(
         "aarch64" to ("alpine-minirootfs-3.24.3-aarch64.tar.gz" to "4d3f80afaebd447c5591a63a73bde380a149fe8b2d85488cafabb2ff97551f50"),
         "x86_64" to ("alpine-minirootfs-3.24.3-x86_64.tar.gz" to "f8e1cafba9b1b283b5d30d06f9885c8d2bc161ffe9083ade8e2e157813a53407"),
@@ -81,6 +91,10 @@ object Engine {
                 state.value = State.Ready
                 return@withLock
             }
+            activeLog = File(ctx.filesDir, "engine-install.log").also {
+                it.writeText("WinDroid engine installation\\nAndroid API: ${Build.VERSION.SDK_INT}\\nABIs: ${Build.SUPPORTED_ABIS.joinToString()}\\n")
+            }
+            log("Starting engine install; Alpine=$ALPINE version=$VERSION")
             state.value = State.Working("Preparing Alpine Linux", -1f)
             try {
                 val arch = hostArch() ?: error("This device can install WinDroid, but Windows virtualization currently requires a 64-bit Android system (ARM64 or x86_64). ARMv7 Windows support is not available in this build.")
@@ -127,7 +141,11 @@ object Engine {
                 writeMarker(ctx)
                 state.value = State.Ready
             } catch (e: Exception) {
+                log("INSTALL FAILED: ${e.stackTraceToString()}")
                 state.value = State.Failed(e.message ?: e.toString())
+            } finally {
+                log("Installer finished; state=${state.value::class.simpleName}")
+                activeLog = null
             }
         }
     }
@@ -158,14 +176,17 @@ object Engine {
     }
 
     fun run(pb: ProcessBuilder, onLine: (String) -> Unit = {}) {
+        log("COMMAND: ${pb.command().joinToString(" ")}")
         val p = pb.start()
         val tail = ArrayDeque<String>()
         p.inputStream.bufferedReader().forEachLine {
+            log(it)
             onLine(it)
             tail.addLast(it)
             if (tail.size > 20) tail.removeFirst()
         }
         val code = p.waitFor()
+        log("COMMAND EXIT: $code")
         check(code == 0) { "Command ${pb.command().last()} failed (exit $code):\n" + tail.joinToString("\n") }
     }
 
