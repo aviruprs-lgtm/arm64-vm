@@ -253,6 +253,10 @@ s = replace_once(s,
 service.write_text(s)
 
 
+# Replace the upstream installer with WinDroid's resumable, diagnostic-aware Alpine installer.
+engine_dst = PANE / "app/src/main/java/io/github/jherobred/pane/Engine.kt"
+shutil.copy2(ROOT / "patches/Engine.kt", engine_dst)
+
 # Add a one-tap diagnostic copy action to the Alpine/QEMU engine failure screen.
 setup = PANE / "app/src/main/java/io/github/jherobred/pane/Setup.kt"
 ss = setup.read_text()
