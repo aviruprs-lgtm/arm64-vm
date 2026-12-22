@@ -252,5 +252,27 @@ s = replace_once(s,
     "VmService destruction")
 service.write_text(s)
 
+
+# Add a one-tap diagnostic copy action to the Alpine/QEMU engine failure screen.
+setup = PANE / "app/src/main/java/io/github/jherobred/pane/Setup.kt"
+ss = setup.read_text()
+for imp in ("import android.content.ClipData\\n", "import android.content.ClipboardManager\\n", "import android.widget.Toast\\n"):
+    if imp.strip() not in ss:
+        ss = ss.replace("package io.github.jherobred.pane\\n", "package io.github.jherobred.pane\\n\\n" + imp, 1)
+failure = '''                    Text(engine.message, color = Pane.Danger, fontSize = 13.sp)
+                    Spacer(Modifier.height(16.dp))'''
+replacement = '''                    Text(engine.message, color = Pane.Danger, fontSize = 13.sp)
+                    Spacer(Modifier.height(10.dp))
+                    GhostButton("Copy log") {
+                        val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("WinDroid engine installation log", Engine.logText(ctx)))
+                        Toast.makeText(ctx, "Installation log copied", Toast.LENGTH_SHORT).show()
+                    }
+                    Spacer(Modifier.height(16.dp))'''
+if failure not in ss:
+    raise SystemExit("Setup engine failure UI insertion point not found")
+ss = ss.replace(failure, replacement, 1)
+setup.write_text(ss)
+
 print("Integrated native QEMU JNI runtime, ARM64 libraries, UEFI path, and PRoot fallback.")
 print(f"Packaged {len(list(dst_libs.glob('*.so')))} ARM64 shared libraries.")
