@@ -248,4 +248,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-# Rebuild trigger: refresh experimental artifact after the pinned-source checkout fix.
+# Rebuild trigger: compile-check clipboard API fix.
