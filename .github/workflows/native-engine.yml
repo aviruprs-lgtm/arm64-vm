@@ -94,7 +94,14 @@ jobs:
           cp -r "$GITHUB_WORKSPACE/bios" bios
           mkdir -p qemu/subprojects
           tar -xjf "$GITHUB_WORKSPACE/libslirp-$LIBSLIRP_VERSION.tar.bz2" -C qemu/subprojects/
-          mv "qemu/subprojects/libslirp-$LIBSLIRP_VERSION" qemu/subprojects/libslirp
+          echo "Extracted libslirp archive entries:"
+          find qemu/subprojects -mindepth 1 -maxdepth 2 -print | head -80
+          SLIRP_DIR="$(find qemu/subprojects -mindepth 1 -maxdepth 1 -type d -name 'libslirp*' -print -quit)"
+          if [ -z "$SLIRP_DIR" ]; then
+            echo "Could not identify extracted libslirp source directory" >&2
+            exit 1
+          fi
+          mv "$SLIRP_DIR" qemu/subprojects/libslirp
           (cd qemu && patch -p1 < "../patches/qemu-$QEMU_VERSION.patch")
           (cd glib && patch -p1 < "../patches/glib-$GLIB_VERSION.patch")
           (cd qemu/subprojects/libslirp && patch -p1 < "../../../patches/libslirp-$LIBSLIRP_VERSION.patch")
