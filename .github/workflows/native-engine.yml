@@ -70,7 +70,7 @@ jobs:
           wget -q "https://gitlab.freedesktop.org/pixman/pixman/-/archive/pixman-$PIXMAN_VERSION/pixman-pixman-$PIXMAN_VERSION.tar.gz" -O "pixman-$PIXMAN_VERSION.tar.gz"
           wget -q "https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v$LIBSLIRP_VERSION/libslirp-v$LIBSLIRP_VERSION.zip"
           wget -q "https://github.com/anholt/libepoxy/archive/refs/tags/$EPOXY_VERSION.zip" -O "libepoxy-$EPOXY_VERSION.zip"
-          wget -q "https://gitlab.freedesktop.org/virgl/virglrenderer/-/archive/virglrenderer-$VIRGLRENDERER_VERSION/virglrenderer-virglrenderer-$VIRGLRENDERER_VERSION.tar.gz" -O "virglrenderer-$VIRGLRENDERER_VERSION.tar.gz"
+          wget -q "https://gitlab.freedesktop.org/virgl/virglrenderer/-/archive/$VIRGLRENDERER_VERSION/virglrenderer-$VIRGLRENDERER_VERSION.tar.bz2" -O "virglrenderer-$VIRGLRENDERER_VERSION.tar.bz2"
           git clone --depth 1 https://github.com/nixltch/QubeVM-BIOS.git bios
 
       - name: Extract sources and apply Android patches
@@ -85,8 +85,8 @@ jobs:
           mv "libffi-$LIBFFI_VERSION" libffi
           tar -xzf "$GITHUB_WORKSPACE/pixman-$PIXMAN_VERSION.tar.gz"
           mv "pixman-pixman-$PIXMAN_VERSION" pixman
-          tar -xzf "$GITHUB_WORKSPACE/virglrenderer-$VIRGLRENDERER_VERSION.tar.gz"
-          mv "virglrenderer-virglrenderer-$VIRGLRENDERER_VERSION" virglrenderer
+          tar -xjf "$GITHUB_WORKSPACE/virglrenderer-$VIRGLRENDERER_VERSION.tar.bz2"
+          mv "virglrenderer-$VIRGLRENDERER_VERSION" virglrenderer
           unzip -q "$GITHUB_WORKSPACE/libepoxy-$EPOXY_VERSION.zip"
           mv "libepoxy-$EPOXY_VERSION" libepoxy
           cp -r "$GITHUB_WORKSPACE/bios" bios
