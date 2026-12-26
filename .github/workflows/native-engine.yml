@@ -95,7 +95,7 @@ jobs:
           mkdir -p qemu/subprojects
           tar -xjf "$GITHUB_WORKSPACE/libslirp-$LIBSLIRP_VERSION.tar.bz2" -C qemu/subprojects/
           echo "Extracted libslirp archive entries:"
-          find qemu/subprojects -mindepth 1 -maxdepth 2 -print | head -80
+          find qemu/subprojects -mindepth 1 -maxdepth 1 -print
           SLIRP_DIR="$(find qemu/subprojects -mindepth 1 -maxdepth 1 -type d -name 'libslirp*' -print -quit)"
           if [ -z "$SLIRP_DIR" ]; then
             echo "Could not identify extracted libslirp source directory" >&2
