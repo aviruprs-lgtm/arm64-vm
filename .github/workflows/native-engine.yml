@@ -238,3 +238,5 @@ jobs:
           path: dist/native-qemu-arm64/
           if-no-files-found: error
           retention-days: 30
+
+# Rebuild trigger: refresh experimental artifact after the pinned-source checkout fix.
