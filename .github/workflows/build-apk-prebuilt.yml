@@ -4,6 +4,7 @@ on:
     branches: [windroid-native-engine]
     paths:
       - ".github/workflows/build-apk-prebuilt.yml"
+      - "patches/**"
   workflow_dispatch:
 permissions:
   contents: read
