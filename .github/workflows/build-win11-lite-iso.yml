@@ -31,7 +31,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $u = [uri]$env:SOURCE_URL
-          $allowed = @('go.microsoft.com','www.microsoft.com','software.download.prss.microsoft.com','download.microsoft.com','dl.delivery.mp.microsoft.com')
+          $allowed = @('go.microsoft.com','www.microsoft.com','software.download.prss.microsoft.com','download.microsoft.com','dl.delivery.mp.microsoft.com','cdn-dynmedia-1.microsoft.com')
           if ($u.Scheme -ne 'https' -or $u.Host -notin $allowed) { throw 'Source URL must be an HTTPS Microsoft download URL.' }
           $path = "$env:RUNNER_TEMP\Windows11-IoT-LTSC-ARM64.iso"
           Invoke-WebRequest -Uri $env:SOURCE_URL -OutFile $path -MaximumRedirection 10
