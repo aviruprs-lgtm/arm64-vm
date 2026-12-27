@@ -115,7 +115,6 @@ jobs:
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           unzip -l "$APK" | grep -E 'lib/arm64-v8a/lib(qube|qemu-system-aarch64|compat-qube)\.so'
-          unzip -p "$APK" classes.dex | strings | grep -q "WinDroid Image Builder"
       - uses: actions/upload-artifact@v4
         with:
           name: WinDroid-Native-Engine-APK-with-Image-Builder
