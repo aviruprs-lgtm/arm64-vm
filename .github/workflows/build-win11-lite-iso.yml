@@ -1,0 +1,119 @@
+name: Build WinDroid Lite ARM64 ISO
+on:
+  workflow_dispatch:
+    inputs:
+      download_url:
+        description: Direct Microsoft ARM64 ISO URL (no upload required)
+        required: true
+        type: string
+      preset:
+        description: Safe image preset
+        required: true
+        default: iot-conservative
+        type: choice
+        options:
+          - iot-conservative
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: windroid-native-engine
+      - name: Download official source image directly from Microsoft
+        shell: pwsh
+        env:
+          SOURCE_URL: ${{ inputs.download_url }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $u = [uri]$env:SOURCE_URL
+          $allowed = @('go.microsoft.com','www.microsoft.com','software.download.prss.microsoft.com','download.microsoft.com','dl.delivery.mp.microsoft.com','cdn-dynmedia-1.microsoft.com')
+          if ($u.Scheme -ne 'https' -or $u.Host -notin $allowed) { throw 'Source URL must be an HTTPS Microsoft download URL.' }
+          $path = "$env:RUNNER_TEMP\Windows11-IoT-LTSC-ARM64.iso"
+          Invoke-WebRequest -Uri $env:SOURCE_URL -OutFile $path -MaximumRedirection 10
+          if ((Get-Item $path).Length -lt 2GB) { throw 'Download is incomplete or the URL returned a web page instead of an ISO.' }
+          "Source ISO bytes: $((Get-Item $path).Length)"
+          "Source SHA256: $((Get-FileHash $path -Algorithm SHA256).Hash)"
+          ./scripts/prepare-win11-iot-media.ps1 -IsoPath $path -MediaPath "$env:RUNNER_TEMP\wd-media" -WimPath "$env:RUNNER_TEMP\wd-install.wim"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinDroid-Source-Media
+          path: ${{ runner.temp }}\wd-media\**
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinDroid-Source-WIM
+          path: ${{ runner.temp }}\wd-install.wim
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  service:
+    needs: prepare
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: windroid-native-engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: WinDroid-Source-WIM
+          path: ${{ runner.temp }}\source
+      - name: Service the IoT ARM64 WIM using conservative preset
+        shell: pwsh
+        env:
+          PRESET: ${{ inputs.preset }}
+        run: |
+          ./scripts/service-win11-iot-wim.ps1 -SourceWim "$env:RUNNER_TEMP\source\wd-install.wim" -OutputWim "$env:RUNNER_TEMP\optimized\install.wim" -ReportPath "$env:RUNNER_TEMP\optimized\build-report.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinDroid-Optimized-WIM
+          path: ${{ runner.temp }}\optimized\**
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  rebuild:
+    needs: [prepare, service]
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: windroid-native-engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: WinDroid-Source-Media
+          path: ${{ runner.temp }}\media
+      - uses: actions/download-artifact@v4
+        with:
+          name: WinDroid-Optimized-WIM
+          path: ${{ runner.temp }}\optimized
+      - name: Install Windows ADK Deployment Tools
+        shell: pwsh
+        run: |
+          $setup = "$env:RUNNER_TEMP\adksetup.exe"
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/?linkid=2289980' -OutFile $setup
+          $p = Start-Process $setup -ArgumentList '/quiet','/norestart','/features','OptionId.DeploymentTools' -Wait -PassThru
+          if ($p.ExitCode -notin @(0,3010)) { throw "ADK setup failed: $($p.ExitCode)" }
+      - name: Rebuild bootable ARM64 ISO
+        shell: pwsh
+        run: |
+          ./scripts/rebuild-win11-iot-iso.ps1 -MediaPath "$env:RUNNER_TEMP\media" -OptimizedWim "$env:RUNNER_TEMP\optimized\install.wim" -OutputIso "$env:RUNNER_TEMP\WinDroid-Lite-ARM64.iso" -ReportPath "$env:RUNNER_TEMP\optimized\build-report.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinDroid-Lite-ARM64-ISO
+          path: |
+            ${{ runner.temp }}\WinDroid-Lite-ARM64.iso
+            ${{ runner.temp }}\WinDroid-Lite-ARM64.iso.sha256.txt
+            ${{ runner.temp }}\WinDroid-Lite-ARM64.iso.report.txt
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
