@@ -1,16 +1,22 @@
 package com.max2idea.android.qube.jni;
 
+import android.content.ContentResolver;
+import android.content.Context;
+import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 
 /**
  * Minimal JNI ABI shim for the QubeVM Android QEMU bridge.
- * The native library is built from the pinned QubeVM source in CI.
+ * SAF descriptors are detached so the native side owns them until close_fd().
  */
 public final class VMExecutor {
+    private final Context context;
+
     static {
-        // Match QubeVM's required native dependency load order.
+        // Load dependencies before the JNI bridge and QEMU shared object.
         System.loadLibrary("compat-qube");
         System.loadLibrary("compat-musl");
         System.loadLibrary("glib-2.0");
@@ -25,6 +31,10 @@ public final class VMExecutor {
         System.loadLibrary("qemu-system-aarch64");
     }
 
+    public VMExecutor(Context context) {
+        this.context = context.getApplicationContext();
+    }
+
     public native String start(
             String storageDir,
             String baseDir,
@@ -37,12 +47,39 @@ public final class VMExecutor {
 
     public native void nativeRefreshScreen(int value);
 
-    // QubeVM's optional Android-storage bridge looks up these exact JNI method names.
+    // Exact method names/signatures consumed by QubeVM's native filesystem bridge.
     public int get_fd(String path) {
+        if (path == null || path.isEmpty()) return -1;
+        ParcelFileDescriptor pfd = null;
         try {
-            return ParcelFileDescriptor.open(new File(path), ParcelFileDescriptor.MODE_READ_ONLY).detachFd();
-        } catch (IOException e) {
+            if (path.startsWith("/content//") || path.startsWith("content://")) {
+                String uriText = path.startsWith("/content//")
+                        ? path.replace("/content//", "content://").replace("^^^", "%")
+                        : path;
+                Uri uri = Uri.parse(uriText);
+                String mode = path.toLowerCase(java.util.Locale.ROOT).endsWith(".iso") ? "r" : "rw";
+                pfd = context.getContentResolver().openFileDescriptor(uri, mode);
+            } else {
+                File file = new File(path);
+                boolean readOnly = path.toLowerCase(java.util.Locale.ROOT).endsWith(".iso");
+                if (!readOnly && !file.exists()) {
+                    File parent = file.getParentFile();
+                    if (parent != null && !parent.exists() && !parent.mkdirs()) return -1;
+                    if (!file.createNewFile()) return -1;
+                }
+                int mode = readOnly
+                        ? ParcelFileDescriptor.MODE_READ_ONLY
+                        : ParcelFileDescriptor.MODE_READ_WRITE;
+                pfd = ParcelFileDescriptor.open(file, mode);
+            }
+            // Transfer descriptor ownership to native QEMU; close_fd() adopts and closes it.
+            return pfd.detachFd();
+        } catch (Exception e) {
             return -1;
+        } finally {
+            if (pfd != null) {
+                try { pfd.close(); } catch (IOException ignored) {}
+            }
         }
     }
 
@@ -50,7 +87,7 @@ public final class VMExecutor {
         try {
             ParcelFileDescriptor.adoptFd(fd).close();
             return 0;
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
             return -1;
         }
     }
