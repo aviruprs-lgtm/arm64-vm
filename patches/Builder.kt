@@ -260,7 +260,7 @@ private suspend fun dispatchAndWait(
 
     var runId = 0L
     var runHtml = "https://github.com/$GH_REPO/actions"
-    repeat(90) {
+    for (attempt in 0 until 90) {
         delay(10000)
         val json = JSONObject(githubRequest(
             "https://api.github.com/repos/$GH_REPO/actions/runs?branch=$GH_BRANCH&event=workflow_dispatch&per_page=20",
@@ -280,15 +280,14 @@ private suspend fun dispatchAndWait(
                 }
             }
         }
-        if (runId != 0L) return@repeat
+        if (runId != 0L) break
         onProgress("Waiting for the Windows build runner…")
     }
     check(runId != 0L) { "GitHub accepted the request but no matching workflow run appeared. Check repository Actions permissions." }
 
     var completed = false
     var conclusion = ""
-    repeat(540) {
-        if (completed) return@repeat
+    for (attempt in 0 until 540) {
         delay(20000)
         val r = JSONObject(githubRequest("https://api.github.com/repos/$GH_REPO/actions/runs/$runId", token))
         val state = r.optString("status")
@@ -301,6 +300,7 @@ private suspend fun dispatchAndWait(
             else -> "Build status: $state"
         })
         completed = state == "completed"
+        if (completed) break
     }
     check(completed) { "The build is still running. Open the GitHub Actions log to check progress: $runHtml" }
     check(conclusion == "success") { "GitHub image build failed ($conclusion). Open the run log: $runHtml" }
