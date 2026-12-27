@@ -71,7 +71,7 @@ jobs:
         env:
           PRESET: ${{ inputs.preset }}
         run: |
-          ./scripts/service-win11-iot-wim.ps1 -SourceWim "$env:RUNNER_TEMP\source\wd-install.wim" -OutputWim "$env:RUNNER_TEMP\optimized\install.wim" -ReportPath "$env:RUNNER_TEMP\optimized\build-report.txt"
+          ./scripts/service-win11-iot-wim.ps1 -SourceWim "$env:RUNNER_TEMP\source\wd-install.wim" -OutputEsd "$env:RUNNER_TEMP\optimized\install.esd" -ReportPath "$env:RUNNER_TEMP\optimized\build-report.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: WinDroid-Optimized-WIM
@@ -106,7 +106,7 @@ jobs:
       - name: Rebuild bootable ARM64 ISO
         shell: pwsh
         run: |
-          ./scripts/rebuild-win11-iot-iso.ps1 -MediaPath "$env:RUNNER_TEMP\media" -OptimizedWim "$env:RUNNER_TEMP\optimized\install.wim" -OutputIso "$env:RUNNER_TEMP\WinDroid-Lite-ARM64.iso" -ReportPath "$env:RUNNER_TEMP\optimized\build-report.txt"
+          ./scripts/rebuild-win11-iot-iso.ps1 -MediaPath "$env:RUNNER_TEMP\media" -OptimizedEsd "$env:RUNNER_TEMP\optimized\install.esd" -OutputIso "$env:RUNNER_TEMP\WinDroid-Lite-ARM64.iso" -ReportPath "$env:RUNNER_TEMP\optimized\build-report.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: WinDroid-Lite-ARM64-ISO
