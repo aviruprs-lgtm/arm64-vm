@@ -12,9 +12,14 @@ import java.io.File
 object NativeQemu {
     private const val QEMU_LIBRARY = "libqemu-system-aarch64.so"
 
+    // Keep the native JNI backend disabled until a real Windows ARM64 boot is verified
+    // on hardware. A successful shared-library build is not proof of runtime stability.
+    private const val ENABLE_NATIVE_BACKEND = false
+
     @Volatile private var executor: VMExecutor? = null
 
     fun isAvailable(ctx: Context): Boolean {
+        if (!ENABLE_NATIVE_BACKEND) return false
         // QubeVM's native bridge is built against Android API 30. Older APK-compatible
         // systems keep using the existing PRoot/QEMU engine.
         if (Build.VERSION.SDK_INT < 30) return false
