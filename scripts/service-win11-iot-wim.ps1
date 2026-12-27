@@ -1,0 +1,53 @@
+param([Parameter(Mandatory=$true)][string]$SourceWim,[Parameter(Mandatory=$true)][string]$OutputWim,[Parameter(Mandatory=$true)][string]$ReportPath)
+$ErrorActionPreference='Stop'
+$root=Join-Path $env:RUNNER_TEMP 'windroid-wim-service'
+$mount=Join-Path $root 'mount'
+New-Item -ItemType Directory -Force -Path $root,$mount,(Split-Path -Parent $OutputWim),(Split-Path -Parent $ReportPath) | Out-Null
+$mounted=$false
+try {
+  $images=@(Get-WindowsImage -ImagePath $SourceWim)
+  $target=$images | Where-Object {
+    $_.ImageName -match 'IoT.*Enterprise.*LTSC' -and
+    ($_.Architecture -eq 12 -or $_.Architecture -eq 'Arm64' -or $_.Architecture -eq 'ARM64')
+  } | Select-Object -First 1
+  if(!$target){
+    $summary=($images | ForEach-Object{"$($_.ImageIndex): $($_.ImageName) [arch=$($_.Architecture)]"}) -join '; '
+    throw "No IoT Enterprise LTSC ARM64 edition found. Detected: $summary"
+  }
+  $index=[int]$target.ImageIndex
+  Mount-WindowsImage -ImagePath $SourceWim -Index $index -Path $mount | Out-Null
+  $mounted=$true
+  $removeNames=@(
+    'Microsoft.BingNews','Microsoft.BingWeather','Microsoft.GetHelp','Microsoft.Getstarted',
+    'Microsoft.MicrosoftOfficeHub','Microsoft.MicrosoftSolitaireCollection','Microsoft.People',
+    'Microsoft.Todos','Microsoft.YourPhone','Microsoft.WindowsFeedbackHub','Microsoft.WindowsMaps',
+    'Microsoft.ZuneMusic','Microsoft.ZuneVideo','MicrosoftTeams','Clipchamp.Clipchamp',
+    'Microsoft.Windows.DevHome'
+  )
+  $provisioned=@(Get-AppxProvisionedPackage -Path $mount)
+  $removed=[System.Collections.Generic.List[string]]::new()
+  foreach($name in $removeNames){
+    foreach($pkg in @($provisioned | Where-Object{$_.DisplayName -eq $name})){
+      Remove-AppxProvisionedPackage -Path $mount -PackageName $pkg.PackageName | Out-Null
+      $removed.Add($pkg.DisplayName)
+    }
+  }
+  & dism.exe "/Image:$mount" /Cleanup-Image /StartComponentCleanup
+  if($LASTEXITCODE -ne 0){throw "DISM component cleanup failed with code $LASTEXITCODE"}
+  Dismount-WindowsImage -Path $mount -Save | Out-Null
+  $mounted=$false
+  Export-WindowsImage -SourceImagePath $SourceWim -SourceIndex $index -DestinationImagePath $OutputWim -CompressionType max -CheckIntegrity | Out-Null
+  if(!(Test-Path $OutputWim) -or (Get-Item $OutputWim).Length -lt 1GB){throw 'Optimized WIM failed validation.'}
+  @(
+    "Selected edition: $($target.ImageName)",
+    "Image index: $index",
+    "Architecture: ARM64",
+    "Removed optional apps: $($removed -join ', ')",
+    "Kept: Defender, Windows Update, WinRE, Edge/WebView2, .NET, drivers, fonts, input, accessibility, shell and servicing",
+    "Servicing: DISM StartComponentCleanup",
+    "No Core preset, no ResetBase, no WinSxS pruning"
+  ) | Set-Content -Path $ReportPath
+  Remove-Item -LiteralPath $SourceWim -Force
+} finally {
+  if($mounted){Dismount-WindowsImage -Path $mount -Discard -ErrorAction SilentlyContinue | Out-Null}
+}
