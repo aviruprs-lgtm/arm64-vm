@@ -277,5 +277,39 @@ if failure not in ss:
 ss = ss.replace(failure, replacement, 1)
 setup.write_text(ss)
 
-print("Integrated native QEMU JNI runtime, ARM64 libraries, UEFI path, and PRoot fallback.")
+# Add the in-app Windows image builder and retain the Tiny11 component guide.
+builder_dst = PANE / "app/src/main/java/io/github/jherobred/pane/Builder.kt"
+shutil.copy2(ROOT / "patches/Builder.kt", builder_dst)
+tiny_dst = PANE / "app/src/main/java/io/github/jherobred/pane/Tiny11Studio.kt"
+shutil.copy2(ROOT / "patches/Tiny11Studio.kt", tiny_dst)
+
+home = PANE / "app/src/main/java/io/github/jherobred/pane/Home.kt"
+hs = home.read_text()
+hs = replace_once(hs,
+    "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit) {",
+    "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit, onBuilder: () -> Unit) {",
+    "HomeScreen image builder callback")
+hs = replace_once(hs,
+    "            Spacer(Modifier.height(20.dp))\n            Stagger(3) { DeviceStrip() }",
+    "            Spacer(Modifier.height(20.dp))\n"
+    "            Stagger(3) { PrimaryButton(\\"Build custom Windows image\\", onClick = onBuilder) }\n"
+    "            Spacer(Modifier.height(20.dp))\n"
+    "            Stagger(4) { DeviceStrip() }",
+    "HomeScreen image builder entry")
+home.write_text(hs)
+
+activity = PANE / "app/src/main/java/io/github/jherobred/pane/MainActivity.kt"
+ms = activity.read_text()
+ms = replace_once(ms,
+    '                        "machine" -> MachineScreen(onHome = { screen = "home" })',
+    '                        "machine" -> MachineScreen(onHome = { screen = "home" })\n'
+    '                        "builder" -> BuilderScreen(onBack = { screen = "home" })',
+    "MainActivity builder route")
+ms = replace_once(ms,
+    '                        else -> HomeScreen(onSetup = { screen = "setup" }, onOpen = { screen = "machine" })',
+    '                        else -> HomeScreen(onSetup = { screen = "setup" }, onOpen = { screen = "machine" }, onBuilder = { screen = "builder" })',
+    "MainActivity builder navigation")
+activity.write_text(ms)
+
+print("Integrated native QEMU, PRoot fallback, Tiny11 guide, and Windows image builder.")
 print(f"Packaged {len(list(dst_libs.glob('*.so')))} ARM64 shared libraries.")
