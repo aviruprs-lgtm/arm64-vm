@@ -12,9 +12,9 @@ import java.io.File
 object NativeQemu {
     private const val QEMU_LIBRARY = "libqemu-system-aarch64.so"
 
-    // Keep the native JNI backend disabled until a real Windows ARM64 boot is verified
-    // on hardware. A successful shared-library build is not proof of runtime stability.
-    private const val ENABLE_NATIVE_BACKEND = false
+    // Native QEMU removes PRoot from the VM execution path on supported ARM64 devices.
+    // It still uses TCG software translation; no KVM acceleration is implied.
+    private const val ENABLE_NATIVE_BACKEND = true
 
     @Volatile private var executor: VMExecutor? = null
 
@@ -33,9 +33,9 @@ object NativeQemu {
         return runCatching { bridge(); true }.getOrDefault(false)
     }
 
-    private fun bridge(): VMExecutor =
+    private fun bridge(ctx: Context): VMExecutor =
         executor ?: synchronized(this) {
-            executor ?: VMExecutor().also { executor = it }
+            executor ?: VMExecutor(ctx).also { executor = it }
         }
 
     /**
@@ -46,12 +46,18 @@ object NativeQemu {
         require(isAvailable(ctx)) { "Native ARM64 QEMU libraries are not installed." }
         require(args.isNotEmpty()) { "QEMU argument list is empty." }
         val libraryPath = File(ctx.applicationInfo.nativeLibraryDir, QEMU_LIBRARY).absolutePath
-        return bridge().start(
+        val logDir = File(ctx.filesDir, "native-qemu").apply { mkdirs() }
+        val logFile = File(logDir, "qemu.log")
+        // Capture QEMU guest errors/unimplemented operations independently of Android logcat.
+        val nativeArgs = args.toMutableList().apply {
+            addAll(listOf("-D", logFile.absolutePath, "-d", "guest_errors,unimp"))
+        }
+        return bridge(ctx).start(
             ctx.filesDir.absolutePath,
             ctx.filesDir.absolutePath,
             QEMU_LIBRARY,
             libraryPath,
-            args.toTypedArray()
+            nativeArgs.toTypedArray()
         )
     }
 
