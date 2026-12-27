@@ -1,0 +1,123 @@
+name: Build WinDroid APK with Image Builder (reuse verified native engine)
+on:
+  push:
+    branches: [windroid-native-engine]
+    paths:
+      - ".github/workflows/build-apk-prebuilt.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: windroid-native-engine
+          path: repo-source
+      - name: Download previously verified native ARM64 QEMU artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: WinDroid-Native-QEMU-ARM64-experimental
+          path: ${{ runner.temp }}/native-prebuilt
+          run-id: 52136939783
+          repository: aviruprs-lgtm/arm64-vm
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Reconstruct the pinned native source tree for license and library integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          QUBEVM_COMMIT="d0e26e98edc79a9862e8044781c0e9e1e0a5b062"
+          mkdir -p native-src
+          curl --fail --location --retry 3 "https://codeload.github.com/rhn-1k/QubeVM/tar.gz/$QUBEVM_COMMIT" -o qubevm.tar.gz
+          tar -xzf qubevm.tar.gz --strip-components=1 -C native-src
+          test -s native-src/COPYING
+          mkdir -p native-src/qubevm/src/main/libs
+          cp -a "$RUNNER_TEMP/native-prebuilt/arm64-v8a" native-src/qubevm/src/main/libs/
+          mkdir -p native-src/qubevm/src/main/jni/qemu
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/qemu/qemu/v11.2.0/COPYING -o native-src/qubevm/src/main/jni/qemu/COPYING
+          test -s native-src/qubevm/src/main/libs/arm64-v8a/libqemu-system-aarch64.so
+      - uses: actions/checkout@v4
+        with:
+          repository: jherobred/Windows11-On-Mobile
+          ref: 4dde754cc6d1f1992f083317fe3dc6eb68e1d7d0
+          path: pane-source
+      - name: Integrate native engine, ARMv7 fallback, and image builder
+        working-directory: pane-source
+        run: |
+          set -euo pipefail
+          python3 ../repo-source/patches/integrate_native_qemu.py . ../native-src
+          python3 ../repo-source/patches/fetch-arm32-proot.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          old = 'abiFilters += listOf("arm64-v8a", "x86_64")'
+          new = 'abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")'
+          if old in s:
+              s = s.replace(old, new, 1)
+          elif new not in s:
+              raise SystemExit("ABI filter insertion point missing")
+          p.write_text(s)
+          PY
+      - name: Set up JDK 21 and Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android platform
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null | sort | tail -n1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+      - name: Apply WinDroid branding and stable version code
+        working-directory: pane-source
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          versions = Path("gradle/libs.versions.toml")
+          v = versions.read_text()
+          v = v.replace('composeBom = "2026.09.00"', 'composeBom = "2025.10.00"')
+          v = v.replace('kotlin = "2.4.20"', 'kotlin = "2.4.21"')
+          v = v.replace('coreKtx = "1.19.1"', 'coreKtx = "1.16.0"')
+          v = v.replace('activityCompose = "1.13.0"', 'activityCompose = "1.10.1"')
+          versions.write_text(v)
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          start = s.index("    compileSdk {")
+          end = s.index("\n\n    defaultConfig", start)
+          s = s[:start] + "    compileSdk = 36" + s[end:]
+          s = s.replace('applicationId = "io.github.jherobred.pane"', 'applicationId = "com.windroid.eleven.experimental"')
+          s = s.replace('versionCode = 3', f'versionCode = {3000 + int(os.environ["BUILD_NUMBER"])}')
+          s = s.replace('versionName = "0.1.2"', 'versionName = "11.1.0-native-builder"')
+          p.write_text(s)
+          Path("app/src/main/res/values/strings.xml").write_text(
+              "<resources>\n    <string name=\"app_name\">WinDroid 11 Native</string>\n</resources>\n"
+          )
+          p = Path("app/src/main/java/io/github/jherobred/pane/Home.kt")
+          p.write_text(p.read_text().replace('"  Pane"', '"  WinDroid 11 Native"'))
+          p = Path("app/src/main/java/io/github/jherobred/pane/Setup.kt")
+          p.write_text(p.read_text().replace('Pane runs Windows inside QEMU', 'WinDroid 11 runs Windows inside the native QEMU engine'))
+          PY
+      - name: Build and verify APK
+        working-directory: pane-source
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/lib(qube|qemu-system-aarch64|compat-qube)\.so'
+          unzip -p "$APK" classes.dex | strings | grep -q "WinDroid Image Builder"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinDroid-Native-Engine-APK-with-Image-Builder
+          path: pane-source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
