@@ -1,8 +1,8 @@
-param([Parameter(Mandatory=$true)][string]$SourceWim,[Parameter(Mandatory=$true)][string]$OutputWim,[Parameter(Mandatory=$true)][string]$ReportPath)
+param([Parameter(Mandatory=$true)][string]$SourceWim,[Parameter(Mandatory=$true)][string]$OutputEsd,[Parameter(Mandatory=$true)][string]$ReportPath)
 $ErrorActionPreference='Stop'
 $root=Join-Path $env:RUNNER_TEMP 'windroid-wim-service'
 $mount=Join-Path $root 'mount'
-New-Item -ItemType Directory -Force -Path $root,$mount,(Split-Path -Parent $OutputWim),(Split-Path -Parent $ReportPath) | Out-Null
+New-Item -ItemType Directory -Force -Path $root,$mount,(Split-Path -Parent $OutputEsd),(Split-Path -Parent $ReportPath) | Out-Null
 $mounted=$false
 try {
   $images=@(Get-WindowsImage -ImagePath $SourceWim)
@@ -36,8 +36,9 @@ try {
   if($LASTEXITCODE -ne 0){throw "DISM component cleanup failed with code $LASTEXITCODE"}
   Dismount-WindowsImage -Path $mount -Save | Out-Null
   $mounted=$false
-  Export-WindowsImage -SourceImagePath $SourceWim -SourceIndex $index -DestinationImagePath $OutputWim -CompressionType max -CheckIntegrity | Out-Null
-  if(!(Test-Path $OutputWim) -or (Get-Item $OutputWim).Length -lt 1GB){throw 'Optimized WIM failed validation.'}
+  & dism.exe /Export-Image "/SourceImageFile:$SourceWim" "/SourceIndex:$index" "/DestinationImageFile:$OutputEsd" /Compress:recovery /CheckIntegrity
+  if($LASTEXITCODE -ne 0){throw "DISM Recovery ESD export failed with code $LASTEXITCODE"}
+  if(!(Test-Path $OutputEsd) -or (Get-Item $OutputEsd).Length -lt 1GB){throw 'Recovery-compressed ESD failed validation.'}
   @(
     "Selected edition: $($target.ImageName)",
     "Image index: $index",
@@ -45,6 +46,7 @@ try {
     "Removed optional apps: $($removed -join ', ')",
     "Kept: Defender, Windows Update, WinRE, Edge/WebView2, .NET, drivers, fonts, input, accessibility, shell and servicing",
     "Servicing: DISM StartComponentCleanup",
+    "Output format: install.esd with DISM Recovery compression",
     "No Core preset, no ResetBase, no WinSxS pruning"
   ) | Set-Content -Path $ReportPath
   Remove-Item -LiteralPath $SourceWim -Force
