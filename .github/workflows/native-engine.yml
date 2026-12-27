@@ -248,4 +248,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-# Rebuild trigger: compile-check clipboard API fix.
+# Rebuild trigger: safe PRoot default pending native Windows-on-device validation.
