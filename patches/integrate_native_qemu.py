@@ -66,7 +66,7 @@ windows_vm = PANE / "app/src/main/java/io/github/jherobred/pane/WindowsVm.kt"
 w = windows_vm.read_text()
 needle = '        val tb = if (s.ramMb >= 6144) 512 else 256\n'
 insert = needle + '''        val firmwareCode = if (NativeQemu.isAvailable(ctx)) {
-            val target = File(ctx.filesDir, "native-qemu/edk2-aarch64-code.fd")
+            val target = File(dir(ctx), "native-qemu/edk2-aarch64-code.fd")
             if (!target.isFile) {
                 val source = File(Engine.root(ctx), "usr/share/qemu/edk2-aarch64-code.fd")
                 check(source.isFile) { "UEFI firmware is missing: ${source.path}" }
