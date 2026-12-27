@@ -271,7 +271,7 @@ private suspend fun dispatchAndWait(
             val r = runs.getJSONObject(i)
             val path = r.optString("path")
             val created = r.optString("created_at")
-            if (path.endsWith(GH_WORKFLOW) && created.isNotBlank()) {
+            if (path.contains(GH_WORKFLOW) && created.isNotBlank()) {
                 val parsed = runCatching { java.time.Instant.parse(created).toEpochMilli() }.getOrDefault(0L)
                 if (parsed >= startMillis - 30000) {
                     runId = r.getLong("id")
