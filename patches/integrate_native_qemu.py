@@ -286,6 +286,8 @@ shutil.copy2(ROOT / "patches/Tiny11Studio.kt", tiny_dst)
 # Add the local SAF-based offline ISO intake/workspace screen.
 offline_dst = PANE / "app/src/main/java/io/github/jherobred/pane/OfflineWorkspace.kt"
 shutil.copy2(ROOT / "patches/OfflineWorkspace.kt", offline_dst)
+inspector_dst = PANE / "app/src/main/java/io/github/jherobred/pane/WindowsIsoInspector.kt"
+shutil.copy2(ROOT / "patches/WindowsIsoInspector.kt", inspector_dst)
 builder_text = builder_dst.read_text()
 builder_text = replace_once(builder_text,
     "        Tiny11StudioCard()",
