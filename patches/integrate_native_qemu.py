@@ -292,7 +292,7 @@ hs = replace_once(hs,
 hs = replace_once(hs,
     "            Spacer(Modifier.height(20.dp))\n            Stagger(3) { DeviceStrip() }",
     "            Spacer(Modifier.height(20.dp))\n"
-    "            Stagger(3) { PrimaryButton(\\"Build custom Windows image\\", onClick = onBuilder) }\n"
+    '            Stagger(3) { PrimaryButton("Build custom Windows image", onClick = onBuilder) }\n'
     "            Spacer(Modifier.height(20.dp))\n"
     "            Stagger(4) { DeviceStrip() }",
     "HomeScreen image builder entry")
