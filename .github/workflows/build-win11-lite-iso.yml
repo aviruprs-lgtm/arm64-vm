@@ -60,7 +60,7 @@ jobs:
         env:
           PRESET: ${{ inputs.preset }}
         run: |
-          ./scripts/build-win11-lite-iso.ps1 -IsoPath "$env:SOURCE_ISO" -OutputIso "$env:RUNNER_TEMP\WinDroid-Lite-ARM64.iso" -Preset "$env:PRESET"
+          ./scripts/build-win11-iot-arm64.ps1 -IsoPath "$env:SOURCE_ISO" -OutputIso "$env:RUNNER_TEMP\WinDroid-Lite-ARM64.iso" -Preset "$env:PRESET"
       - name: Upload finished ISO and verification report
         uses: actions/upload-artifact@v4
         with:
