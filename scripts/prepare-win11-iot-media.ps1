@@ -9,8 +9,20 @@ try {
   & robocopy.exe $src $MediaPath /E /COPY:DAT /R:2 /W:2 /NFL /NDL /NP /NJH /NJS /XF install.wim install.esd | Out-Null
   if($LASTEXITCODE -gt 7){throw "ISO extraction failed: robocopy exit $LASTEXITCODE"}
   $wim=Join-Path $src 'sources\install.wim'
-  if(!(Test-Path $wim)){throw 'The source ISO does not contain sources\install.wim. This builder currently requires the Microsoft IoT evaluation WIM format.'}
-  Copy-Item -LiteralPath $wim -Destination $WimPath
+  $esd=Join-Path $src 'sources\install.esd'
+  if(Test-Path $wim){
+    Copy-Item -LiteralPath $wim -Destination $WimPath
+  } elseif(Test-Path $esd) {
+    $images=@(Get-WindowsImage -ImagePath $esd)
+    $target=$images | Where-Object {
+      $_.ImageName -match 'IoT.*Enterprise.*LTSC' -and
+      ($_.Architecture -eq 12 -or $_.Architecture -eq 'Arm64' -or $_.Architecture -eq 'ARM64')
+    } | Select-Object -First 1
+    if(!$target){throw 'The install.esd does not contain Windows IoT Enterprise LTSC ARM64.'}
+    Export-WindowsImage -SourceImagePath $esd -SourceIndex $target.ImageIndex -DestinationImagePath $WimPath -CompressionType max -CheckIntegrity | Out-Null
+  } else {
+    throw 'The source ISO does not contain sources\\install.wim or sources\\install.esd.'
+  }
 } finally {
   Dismount-DiskImage -ImagePath $IsoPath -ErrorAction SilentlyContinue
 }
