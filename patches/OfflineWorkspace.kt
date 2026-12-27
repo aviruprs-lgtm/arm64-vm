@@ -73,6 +73,9 @@ fun OfflineWorkspaceCard() {
                             }
                             require(count > 0L) { "The selected ISO could not be read." }
                             if (expected > 0) require(count == expected) { "Incomplete copy: expected " + expected + " bytes, received " + count + "." }
+                            // Atlas-inspired preflight: reject wrong-architecture or incomplete
+                            // setup media before replacing a previously imported workspace image.
+                            val inspection = WindowsIsoInspector.inspect(temp)
                             if (target.exists()) {
                                 val previous = File(root, target.name + ".previous")
                                 if (previous.exists()) previous.delete()
@@ -85,14 +88,14 @@ fun OfflineWorkspaceCard() {
                             } else check(temp.renameTo(target)) { "Could not finalize the imported ISO." }
                             val hash = sha.digest().joinToString("") { "%02x".format(it) }
                             File(root, target.name + ".sha256").writeText(hash + "  " + target.name + "\n")
-                            "Imported " + target.name + " (" + (count / (1024L * 1024L)) + " MiB). SHA-256: " + hash
+                            "Imported " + target.name + " (" + (count / (1024L * 1024L)) + " MiB). SHA-256: " + hash + "\n" + inspection.summary()
                         } catch (e: Exception) {
                             temp.delete()
                             throw e
                         }
                     }
                 }.onSuccess {
-                    status = "Source imported and verified. Original file was not modified."
+                    status = "Source imported, integrity-checked and validated as ARM64 Windows setup media. Original file was not modified."
                     detail = it
                 }.onFailure {
                     status = "Import failed: " + (it.message ?: it.javaClass.simpleName)
@@ -103,8 +106,8 @@ fun OfflineWorkspaceCard() {
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Offline workspace · Stage 1", style = MaterialTheme.typography.titleMedium)
-            Text("Import a local ISO from internal storage or USB. WinDroid creates a private working copy, checks its length and calculates SHA-256.", style = MaterialTheme.typography.bodySmall)
+            Text("Offline workspace · ISO preflight", style = MaterialTheme.typography.titleMedium)
+            Text("Import a local ISO from internal storage or USB. WinDroid creates a private working copy, checks its length and SHA-256, then validates the ISO9660 directory, Windows setup payload and ARM64 UEFI bootloader.", style = MaterialTheme.typography.bodySmall)
             Button(enabled = !busy, onClick = { picker.launch(arrayOf("application/x-iso9660-image", "application/octet-stream", "*/*")) }) {
                 Text(if (busy) "Importing…" else "Choose local Windows ISO")
             }
