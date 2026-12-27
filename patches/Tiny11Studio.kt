@@ -122,7 +122,7 @@ fun Tiny11StudioCard() {
         TextButton(onClick = { saveRecipe.launch("tiny11-custom-recipe.json") }) { Text("Export my recipe") }
         Text(saveStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(8.dp))
-        Text("Build execution: this component guide and recipe exporter work on Android. Use the Image Builder above to send the recipe to the Windows build runner, which downloads the Microsoft source, services the WIM with DISM, and rebuilds the bootable ISO. Exporting a recipe alone never counts as a completed build.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        Text("Build execution: the Image Builder above downloads the official Microsoft source and applies its built-in conservative preset through DISM before rebuilding the bootable ISO. This guide and recipe exporter let you inspect and save removal plans; exported custom recipes are not yet applied to the build job.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
       }
     }
 
