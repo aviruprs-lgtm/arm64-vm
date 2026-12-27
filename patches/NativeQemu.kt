@@ -30,7 +30,7 @@ object NativeQemu {
             !File(dir, "libcompat-musl.so").isFile ||
             !File(dir, QEMU_LIBRARY).isFile) return false
         // Verify the JNI bridge and its dynamic dependencies before selecting this backend.
-        return runCatching { bridge(); true }.getOrDefault(false)
+        return runCatching { bridge(ctx); true }.getOrDefault(false)
     }
 
     private fun bridge(ctx: Context): VMExecutor =
