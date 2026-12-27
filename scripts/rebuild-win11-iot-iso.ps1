@@ -1,7 +1,7 @@
-param([Parameter(Mandatory=$true)][string]$MediaPath,[Parameter(Mandatory=$true)][string]$OptimizedWim,[Parameter(Mandatory=$true)][string]$OutputIso,[Parameter(Mandatory=$true)][string]$ReportPath)
+param([Parameter(Mandatory=$true)][string]$MediaPath,[Parameter(Mandatory=$true)][string]$OptimizedEsd,[Parameter(Mandatory=$true)][string]$OutputIso,[Parameter(Mandatory=$true)][string]$ReportPath)
 $ErrorActionPreference='Stop'
-$install=Join-Path $MediaPath 'sources\install.wim'
-Copy-Item -LiteralPath $OptimizedWim -Destination $install -Force
+$install=Join-Path $MediaPath 'sources\install.esd'
+Copy-Item -LiteralPath $OptimizedEsd -Destination $install -Force
 $adkRoot=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools'
 $oscdimg=Get-ChildItem -Path $adkRoot -Filter oscdimg.exe -Recurse -ErrorAction Stop | Select-Object -First 1
 if(!$oscdimg){throw 'oscdimg.exe is missing. Windows ADK Deployment Tools installation failed.'}
@@ -19,5 +19,6 @@ Get-Content $ReportPath | Set-Content -Path "$OutputIso.report.txt"
   "Output ISO: $OutputIso",
   "Output bytes: $((Get-Item $OutputIso).Length)",
   "Output SHA256: $hash",
-  "Boot files: BIOS and UEFI"
+  "Boot files: BIOS and UEFI",
+  "Install image: Recovery-compressed install.esd"
 ) | Add-Content -Path "$OutputIso.report.txt"
