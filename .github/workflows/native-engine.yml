@@ -108,27 +108,6 @@ jobs:
           (cd virglrenderer && patch -p1 < "../patches/virglrenderer-1.3.0-android-egl.patch")
           # QubeVM native runtime requires Android 11/API 30; the APK itself retains minSdk 26 and falls back on older systems.
           sed -i 's/^NDK_PLATFORM_API=.*/NDK_PLATFORM_API=30/' android-config/android-qube-config.mak
-          # Keep the JNI executor retryable when dlopen or QEMU symbol resolution fails.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("qube/vm-executor-jni.c")
-          s = p.read_text()
-          old = '    printf("Starting VM");\n    started = 1;\n'
-          if old not in s:
-              raise SystemExit("JNI started-flag patch anchor missing")
-          s = s.replace(old, '    printf("Starting VM");\n', 1)
-          old = '        qemu_main(argc, argv, NULL);\n    } else { // new versions of qemu\n'
-          new = '        started = 1;\n        qemu_main(argc, argv, NULL);\n    } else { // new versions of qemu\n'
-          if old not in s:
-              raise SystemExit("JNI legacy QEMU startup anchor missing")
-          s = s.replace(old, new, 1)
-          old = '        qemu_main(argc, argv, NULL);\n        qemu_main_loop();\n'
-          new = '        started = 1;\n        qemu_main(argc, argv, NULL);\n        qemu_main_loop();\n'
-          if old not in s:
-              raise SystemExit("JNI modern QEMU startup anchor missing")
-          s = s.replace(old, new, 1)
-          p.write_text(s)
-          PY
 
       - name: Build native ARM64 QEMU libraries (no KVM)
         working-directory: native-src/qubevm/src/main/jni
@@ -269,4 +248,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-# Rebuild trigger: native JNI retry, file-descriptor and VM launch fixes.
+# Rebuild trigger: remove obsolete JNI started-flag patch; upstream already sets it.
