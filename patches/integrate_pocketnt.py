@@ -144,7 +144,7 @@ s = replace_method(s, "void picked(Uri file)", """void picked(Uri file) {
             List<String[]> iot = new ArrayList<>();
             List<String> available = new ArrayList<>();
             for (String line : tool(file, null, "list", "-")) {
-                String[] f = line.split("\\\\t", -1); // index, edition, name, language, architecture, build, type
+                String[] f = line.split("\t", -1); // index, edition, name, language, architecture, build, type
                 if (f.length < 7 || !f[4].equals("12") || !f[6].equals("Client")) continue;
                 available.add(f[1] + " (" + f[2] + ")");
                 String id = (f[1] + " " + f[2]).toLowerCase(Locale.ROOT);
@@ -287,7 +287,7 @@ if 'include(":pocketnt")' not in st:
 settings.write_text(st)
 
 versions = (PANE / "gradle/libs.versions.toml").read_text()
-match = re.search(r'(?m)^agp\\s*=\\s*"([^"]+)"', versions)
+match = re.search(r'(?m)^agp\s*=\s*"([^"]+)"', versions)
 if not match:
     raise SystemExit("could not determine Android Gradle Plugin version")
 agp = match.group(1)
