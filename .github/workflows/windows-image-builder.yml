@@ -22,10 +22,11 @@ jobs:
       - name: Validate PowerShell syntax
         shell: pwsh
         run: |
+          $tokens = $null
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile(
             (Join-Path $PWD "windows11-image-builder/Build-Windows11Arm64.ps1"),
-            [ref]$null,
+            [ref]$tokens,
             [ref]$errors
           ) | Out-Null
           if ($errors.Count -gt 0) {
