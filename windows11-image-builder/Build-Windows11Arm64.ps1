@@ -143,14 +143,35 @@ try {
 
     $oscdimg = Get-Command $OscdimgPath -ErrorAction SilentlyContinue
     if (-not $oscdimg) { throw 'oscdimg.exe not found. Install Windows ADK Deployment Tools or pass -OscdimgPath.' }
+    # ARM64 Windows installation media is UEFI-based. Do not require the x86 BIOS
+    # El Torito image (etfsboot.com), which may legitimately be absent on ARM64 media.
     $bootEtfs = Join-Path $content 'boot\etfsboot.com'
-    $bootEfi = Join-Path $content 'efi\microsoft\boot\efisys.bin'
-    if (-not (Test-Path -LiteralPath $bootEtfs) -or -not (Test-Path -LiteralPath $bootEfi)) {
-        throw 'ISO boot files are missing; refusing to create potentially non-bootable media.'
+    $bootEfiCandidates = @(
+        (Join-Path $content 'efi\microsoft\boot\efisys.bin'),
+        (Join-Path $content 'efi\boot\efisys.bin')
+    )
+    $bootEfi = $bootEfiCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $bootEfi) {
+        $efiRoot = Join-Path $content 'efi'
+        if (Test-Path -LiteralPath $efiRoot) {
+            $bootEfi = Get-ChildItem -LiteralPath $efiRoot -Filter 'efisys.bin' -File -Recurse |
+                Select-Object -First 1 -ExpandProperty FullName
+        }
+    }
+    if (-not $bootEfi) {
+        throw 'ARM64 UEFI boot image efisys.bin was not found under efi\\. Refusing to create non-bootable media.'
     }
 
     $outputIso = Join-Path $outputRoot "Windows11-ARM64-$Profile.iso"
-    & $oscdimg.Source -m -o -u2 -udfver102 "-bootdata:2#p0,e,b$bootEtfs#pEF,e,b$bootEfi" $content $outputIso
+    if (Test-Path -LiteralPath $bootEtfs) {
+        # Retain dual BIOS/UEFI boot only when the source actually provides both boot images.
+        $bootData = "-bootdata:2#p0,e,b$bootEtfs#pEF,e,b$bootEfi"
+    }
+    else {
+        # ARM64 UEFI-only media: platform ID EF.
+        $bootData = "-bootdata:1#pEF,e,b$bootEfi"
+    }
+    & $oscdimg.Source -m -o -u2 -udfver102 $bootData $content $outputIso
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $outputIso)) {
         throw "oscdimg failed with exit code $LASTEXITCODE."
     }
