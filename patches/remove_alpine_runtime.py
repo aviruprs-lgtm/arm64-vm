@@ -61,12 +61,13 @@ w = replace_once(w,
     'Engine.run(Engine.proot(ctx, listOf("xorriso", "-as", "mkisofs", "-quiet", "-J", "-R", "-V", "PANE_SETUP", "-o", "${d.path}/setup.iso", setup.path), listOf(d.path)))',
     '// QEMU exposes this directory as a writable FAT volume; no ISO builder is required.',
     "Windows setup media without xorriso")
-firmware_block = re.compile(
-    r'        val firmwareCode = if \\(NativeQemu\\.isAvailable\\(ctx\\)\\) \\{.*?        \\} else "/usr/share/qemu/edk2-aarch64-code\\.fd"\\n',
-    re.S
-)
-if firmware_block.search(w):
-    w = firmware_block.sub('        val firmwareCode = Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath\\n', w, count=1)
+firmware_start = w.find("        val firmwareCode = if (NativeQemu.isAvailable(ctx)) {")
+firmware_end_marker = '        } else "/usr/share/qemu/edk2-aarch64-code.fd"\n'
+if firmware_start >= 0:
+    firmware_end = w.find(firmware_end_marker, firmware_start)
+    if firmware_end < 0:
+        raise SystemExit("Native firmware selector block changed")
+    w = w[:firmware_start] + '        val firmwareCode = Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath\n' + w[firmware_end + len(firmware_end_marker):]
 elif 'file=$firmwareCode' not in w:
     w = replace_once(w,
         '"-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/qemu/edk2-aarch64-code.fd",',
