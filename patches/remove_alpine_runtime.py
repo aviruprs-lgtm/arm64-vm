@@ -73,10 +73,16 @@ elif 'file=$firmwareCode' not in w:
         '"-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/qemu/edk2-aarch64-code.fd",',
         '"-drive", "if=pflash,format=raw,readonly=on,file=${Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath}",',
         "Windows UEFI code firmware")
-w = replace_once(w,
+disk_old = [
     '"-drive", "if=none,id=disk,format=qcow2,file=$d/disk.qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap",',
-    '"-drive", "if=none,id=disk,format=raw,file=$d/disk.raw,cache=writeback,aio=threads",',
-    "Windows raw disk QEMU args")
+    '"-drive", "if=none,id=disk,format=qcow2,file=$d/disk.qcow2,cache=writeback,aio=threads,discard=unmap,detect-zeroes=unmap",'
+]
+disk_new = '"-drive", "if=none,id=disk,format=raw,file=$d/disk.raw,cache=writeback,aio=threads",'
+matches = [candidate for candidate in disk_old if w.count(candidate) == 1]
+if len(matches) == 1:
+    w = w.replace(matches[0], disk_new, 1)
+elif disk_new not in w:
+    raise SystemExit("Windows disk QEMU argument changed; refusing unsafe rewrite")
 w = replace_once(w,
     'if (File(d, "setup.iso").exists()) {\n            args += listOf("-device", "usb-storage,drive=setup", "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=$d/setup.iso")\n        }',
     'if (File(d, "setup/autounattend.xml").isFile) {\n            args += listOf("-device", "usb-storage,drive=setup", "-drive", "if=none,id=setup,format=raw,file=fat:rw:$d/setup")\n        }',
