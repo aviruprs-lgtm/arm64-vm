@@ -12,8 +12,8 @@ import java.io.File
 object NativeQemu {
     private const val QEMU_LIBRARY = "libqemu-system-aarch64.so"
 
-    // Native QEMU removes PRoot from the VM execution path on supported ARM64 devices.
-    // It still uses TCG software translation; no KVM acceleration is implied.
+    // Native QEMU is enabled for the experimental ARM64 execution path.
+    // It bypasses PRoot for VM execution but still uses TCG software translation; KVM is disabled.
     private const val ENABLE_NATIVE_BACKEND = true
 
     @Volatile private var executor: VMExecutor? = null
