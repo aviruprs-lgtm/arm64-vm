@@ -67,7 +67,7 @@ jobs:
           wget -q "https://download.qemu.org/qemu-$QEMU_VERSION.tar.xz"
           wget -q "https://download.gnome.org/sources/glib/2.90/glib-$GLIB_VERSION.tar.xz"
           wget -q "https://github.com/libffi/libffi/releases/download/v$LIBFFI_VERSION/libffi-$LIBFFI_VERSION.tar.gz"
-          wget -q "https://gitlab.freedesktop.org/pixman/pixman/-/archive/pixman-$PIXMAN_VERSION/pixman-pixman-$PIXMAN_VERSION.tar.gz" -O "pixman-$PIXMAN_VERSION.tar.gz"
+          wget -q "https://www.cairographics.org/releases/pixman-$PIXMAN_VERSION.tar.gz" -O "pixman-$PIXMAN_VERSION.tar.gz"
           wget -q "https://deb.debian.org/debian/pool/main/libs/libslirp/libslirp_$LIBSLIRP_VERSION.orig.tar.bz2" -O "libslirp-$LIBSLIRP_VERSION.tar.bz2"
           echo "da417e79b1ebedf5071b5dc33cbfbc27  libslirp-$LIBSLIRP_VERSION.tar.bz2" | md5sum -c -
           wget -q "https://github.com/anholt/libepoxy/archive/refs/tags/$EPOXY_VERSION.zip" -O "libepoxy-$EPOXY_VERSION.zip"
@@ -86,7 +86,7 @@ jobs:
           tar -xzf "$GITHUB_WORKSPACE/libffi-$LIBFFI_VERSION.tar.gz"
           mv "libffi-$LIBFFI_VERSION" libffi
           tar -xzf "$GITHUB_WORKSPACE/pixman-$PIXMAN_VERSION.tar.gz"
-          mv "pixman-pixman-$PIXMAN_VERSION" pixman
+          mv "pixman-$PIXMAN_VERSION" pixman
           tar -xjf "$GITHUB_WORKSPACE/virglrenderer-$VIRGLRENDERER_VERSION.tar.bz2"
           mv "virglrenderer-$VIRGLRENDERER_VERSION" virglrenderer
           unzip -q "$GITHUB_WORKSPACE/libepoxy-$EPOXY_VERSION.zip"
@@ -165,6 +165,7 @@ jobs:
           set -euo pipefail
           python3 ../patches/integrate_native_qemu.py . ../native-src
           python3 ../patches/remove_product_key_injection.py .
+          ! grep -R -nE "edition\.key|<ProductKey>|YTMG3-N6DKC-DKB77-7M9GH-8HVX7|VK7JG-NPHTM-C97JM-9MPGT-3V66T" app/src/main/java/io/github/jherobred/pane/WindowsVm.kt
           python3 ../patches/optimize_windows_vm.py .
           python3 ../patches/remove_alpine_runtime.py . ../native-src
           python3 - <<'PY'
