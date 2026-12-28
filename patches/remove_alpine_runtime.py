@@ -131,6 +131,17 @@ if "LinuxGuestCard(onLinux)" not in h:
     h = h[:anchor.start()] + '            Stagger(4) { LinuxGuestCard(onLinux) }\n' + h[anchor.start():]
 home.write_text(h)
 
+manifest = PANE / "app/src/main/AndroidManifest.xml"
+manifest_text = manifest.read_text()
+if 'android:name=".LinuxGuestService"' not in manifest_text:
+    service_decl = """
+        <service
+            android:name=".LinuxGuestService"
+            android:exported="false" />
+"""
+    manifest_text = manifest_text.replace("</application>", service_decl + "    </application>")
+manifest.write_text(manifest_text)
+
 activity = PANE / "app/src/main/java/io/github/jherobred/pane/MainActivity.kt"
 a = activity.read_text()
 if '"linux" -> LinuxGuestScreen' not in a:
