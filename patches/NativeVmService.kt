@@ -1,5 +1,12 @@
 package io.github.jherobred.pane
 
+sealed interface VmState {
+    data object Stopped : VmState
+    data object Starting : VmState
+    data class Running(val since: Long) : VmState
+    data class Failed(val log: String) : VmState
+}
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
