@@ -19,7 +19,7 @@ Mount or extract the ISO, then inspect WIM indexes:
 
     Get-WindowsImage -ImagePath .\sources\install.wim
 
-For ESD media, export the desired index to a WIM before servicing. The initial builder accepts install.wim only; ESD conversion is a follow-up feature.
+The builder accepts either install.wim or install.esd. For ESD media it exports the selected ESD index to a temporary WIM before mounting and servicing. The output ISO contains the selected image as install.wim.
 
 ## 4. Run audit first
 
@@ -40,6 +40,6 @@ Use TEST_PLAN.md. Boot the resulting ISO in a disposable VM before using it on p
 ## Known gaps
 
 - No hosted GitHub Actions job can manufacture the image without the user's licensed source ISO.
-- ISO creation requires Windows ADK oscdimg.exe.
+- ISO creation requires Windows ADK oscdimg.exe. ARM64 output uses UEFI boot media; a BIOS boot image is optional and is included only when present.
 - ARM64 physical-device driver coverage cannot be proven by static CI.
 - QEMU guest acceptance requires an actual ARM64 QEMU run and must be reported separately from script validation.
