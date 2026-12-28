@@ -225,7 +225,13 @@ fun LinuxGuestScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             PrimaryButton("Choose Linux ARM64 ISO", enabled = !busy, onClick = { picker.launch(arrayOf("application/x-iso9660-image", "application/octet-stream")) })
             Spacer(Modifier.height(10.dp))
-            PrimaryButton("Boot Linux", enabled = selected != null && vm !is VmState.Starting && !busy, onClick = { LinuxGuestService.start(ctx) })
+            PrimaryButton("Boot Linux", enabled = selected != null && vm !is VmState.Starting && !busy, onClick = {
+                scope.launch {
+                    Engine.install(ctx)
+                    if (Engine.state.value is Engine.State.Ready) LinuxGuestService.start(ctx)
+                    else error = (Engine.state.value as? Engine.State.Failed)?.message ?: "Native QEMU is not ready."
+                }
+            })
             if (vm is VmState.Failed) Text((vm as VmState.Failed).log, color = Pane.Danger, fontSize = 12.sp)
         }
     }
