@@ -337,7 +337,7 @@ if "onNative" not in params:
     updated = params[:-1] + ", onNative: () -> Unit)" if params.endswith(")") else params + ", onNative: () -> Unit"
     h = h[:sig.start(1)] + updated + h[sig.end(1):]
 if "NativeCard(onClick = onNative)" not in h:
-    marker = re.search(r'(?m)^\s*Stagger\\(\d+\\) \\{ DeviceStrip\\(\\) \\}', h)
+    marker = re.search(r'(?m)^\s*Stagger\(\d+\) \{ DeviceStrip\(\) \}', h)
     if not marker:
         raise SystemExit("HomeScreen DeviceStrip anchor not found")
     h = h[:marker.start()] + '            Stagger(3) { NativeCard(onClick = onNative) }\n' + h[marker.start():]
