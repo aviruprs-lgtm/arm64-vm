@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "protectedFeatures": [
+    "Windows desktop shell, Start menu, taskbar, Explorer, Settings",
+    "Windows servicing stack, component store, cumulative update support",
+    "Windows Update and Microsoft Defender",
+    "Windows Recovery Environment and boot files",
+    "Microsoft Store infrastructure and app deployment framework",
+    "ARM64 native application support and x64 emulation components",
+    "Win32 subsystem and required .NET framework components",
+    "Networking, Wi-Fi, Bluetooth, USB, storage, audio and graphics stacks"
+  ],
+  "profiles": {
+    "audit": {
+      "description": "Inventory only. No packages are removed.",
+      "removeProvisionedAppx": []
+    },
+    "native-arm64": {
+      "description": "Conservative physical-device image. No driver or OS-feature removal.",
+      "removeProvisionedAppx": []
+    },
+    "windroid": {
+      "description": "Conservative QEMU guest image. Keep all virtual-device and OS compatibility components.",
+      "removeProvisionedAppx": []
+    },
+    "balanced": {
+      "description": "Conservative general-purpose image. No broad component removal.",
+      "removeProvisionedAppx": []
+    }
+  },
+  "policy": {
+    "allowWildcardRemoval": false,
+    "allowCapabilityRemoval": false,
+    "allowWindowsFeatureRemoval": false,
+    "allowDriverRemoval": false,
+    "allowServicingStackRemoval": false,
+    "allowDefenderRemoval": false,
+    "allowStoreRemoval": false,
+    "allowRecoveryRemoval": false,
+    "allowShellRemoval": false,
+    "allowCompatibilityLayerRemoval": false,
+    "note": "Initial profiles intentionally remove no Appx packages. Any future allowlist additions require compatibility testing and a documented rollback."
+  }
+}
