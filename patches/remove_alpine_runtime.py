@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Replace Pane's Alpine/PRoot QEMU host with native Android QEMU.
+
+Run after integrate_native_qemu.py (and after integrate_pocketnt.py in the hybrid
+workflow). ARM64 Linux guests remain bootable directly in QEMU; no nested QEMU.
+"""
+from pathlib import Path
+import re
+import shutil
+import sys
+
+if len(sys.argv) != 3:
+    raise SystemExit("usage: remove_alpine_runtime.py PANE_SOURCE NATIVE_SOURCE")
+PANE = Path(sys.argv[1]).resolve()
+NATIVE = Path(sys.argv[2]).resolve()
+ROOT = Path(__file__).resolve().parents[1]
+
+def replace_once(text, old, new, label):
+    n = text.count(old)
+    if n != 1:
+        raise SystemExit(f"{label}: expected one match, found {n}")
+    return text.replace(old, new, 1)
+
+# Ship QubeVM's ARM64 UEFI firmware as app assets, not from an Alpine rootfs.
+roms = NATIVE / "qubevm/src/main/assets/roms"
+assets = PANE / "app/src/main/assets/native-roms"
+assets.mkdir(parents=True, exist_ok=True)
+for name in ("QUBE_ARM_EFI.fd", "QUBE_ARM_VARS.fd"):
+    source = roms / name
+    if not source.is_file() or source.stat().st_size == 0:
+        raise SystemExit(f"Native ARM64 firmware missing: {source}")
+    shutil.copy2(source, assets / name)
+
+# Replace the Alpine installer with a small native-engine readiness/firmware manager.
+shutil.copy2(ROOT / "patches/Engine.kt",
+             PANE / "app/src/main/java/io/github/jherobred/pane/Engine.kt")
+shutil.copy2(ROOT / "patches/NativeVmService.kt",
+             PANE / "app/src/main/java/io/github/jherobred/pane/VmService.kt")
+
+# Keep Windows setup, but create a sparse raw disk and use QEMU's built-in FAT
+# directory backend for autounattend.xml and NetKVM drivers (no qemu-img/xorriso).
+vm_path = PANE / "app/src/main/java/io/github/jherobred/pane/WindowsVm.kt"
+w = vm_path.read_text()
+w = replace_once(w,
+    'fun isCreated(ctx: Context) = File(dir(ctx), "disk.qcow2").exists()',
+    'fun isCreated(ctx: Context) = File(dir(ctx), "disk.raw").exists()',
+    "Windows raw disk detection")
+w = replace_once(w,
+    'fun isDiskFresh(ctx: Context) = File(dir(ctx), "disk.qcow2").length() < 200L shl 20',
+    'fun isDiskFresh(ctx: Context) = !isInstalled(ctx)',
+    "Windows fresh-disk detection")
+w = replace_once(w,
+    'File(Engine.root(ctx), "usr/share/qemu/edk2-arm-vars.fd").copyTo(File(dir(ctx), "vars.fd"), overwrite = true)',
+    'Engine.firmware(ctx, "QUBE_ARM_VARS.fd").copyTo(File(dir(ctx), "vars.fd"), overwrite = true)',
+    "Windows UEFI variables")
+w = replace_once(w,
+    'File(Engine.root(ctx), "usr/share/qemu/edk2-arm-vars.fd").copyTo(File(dir, "vars.fd"))\n        Engine.run(Engine.proot(ctx, listOf("qemu-img", "create", "-f", "qcow2", "${dir.path}/disk.qcow2", "128G"), listOf(dir.path)))\n        prepareSetupDisc(ctx)',
+    'Engine.firmware(ctx, "QUBE_ARM_VARS.fd").copyTo(File(dir, "vars.fd"), overwrite = true)\n        java.io.RandomAccessFile(File(dir, "disk.raw"), "rw").use { it.setLength(128L * 1024L * 1024L * 1024L) }\n        prepareSetupDisc(ctx)',
+    "Windows disk creation without qemu-img")
+w = replace_once(w,
+    'Engine.run(Engine.proot(ctx, listOf("xorriso", "-as", "mkisofs", "-quiet", "-J", "-R", "-V", "PANE_SETUP", "-o", "${d.path}/setup.iso", setup.path), listOf(d.path)))',
+    '// QEMU exposes this directory as a writable FAT volume; no ISO builder is required.',
+    "Windows setup media without xorriso")
+w = replace_once(w,
+    '"-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/qemu/edk2-aarch64-code.fd",',
+    '"-drive", "if=pflash,format=raw,readonly=on,file=${Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath}",',
+    "Windows UEFI code firmware")
+w = replace_once(w,
+    '"-drive", "if=none,id=disk,format=qcow2,file=$d/disk.qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap",',
+    '"-drive", "if=none,id=disk,format=raw,file=$d/disk.raw,cache=writeback,aio=threads",',
+    "Windows raw disk QEMU args")
+w = replace_once(w,
+    'if (File(d, "setup.iso").exists()) {\n            args += listOf("-device", "usb-storage,drive=setup", "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=$d/setup.iso")\n        }',
+    'if (File(d, "setup/autounattend.xml").isFile) {\n            args += listOf("-device", "usb-storage,drive=setup", "-drive", "if=none,id=setup,format=raw,file=fat:rw:$d/setup")\n        }',
+    "Windows setup FAT drive")
+vm_path.write_text(w)
+
+# Remove the Alpine description and make the setup action prepare native QEMU.
+setup = PANE / "app/src/main/java/io/github/jherobred/pane/Setup.kt"
+ss = setup.read_text()
+ss = ss.replace('"Get the engine"', '"Native Android engine"')
+ss = ss.replace(
+    '"Pane runs Windows inside QEMU, an open-source emulator, on a small Alpine Linux. It downloads once, about 40 MB."',
+    '"WinDroid runs QEMU directly as an Android native process. Linux ARM64 and Windows ARM64 run as guests; no Alpine download, PRoot or nested emulation is used."')
+ss = ss.replace('"Download engine"', '"Prepare native engine"')
+ss = ss.replace('"Engine ready"', '"Native QEMU ready"')
+ss = ss.replace('"Engine"', '"Native QEMU"')
+setup.write_text(ss)
+
+# Add a Linux ARM64 guest screen using the same native QEMU process.
+linux_src = ROOT / "patches/NativeLinuxGuest.kt"
+if not linux_src.is_file():
+    raise SystemExit(f"Missing native Linux guest implementation: {linux_src}")
+linux_dst = PANE / "app/src/main/java/io/github/jherobred/pane/NativeLinuxGuest.kt"
+shutil.copy2(linux_src, linux_dst)
+
+# Add a Linux guest card to the home screen and route it to the Linux guest UI.
+home = PANE / "app/src/main/java/io/github/jherobred/pane/Home.kt"
+h = home.read_text()
+m = re.search(r'fun HomeScreen\(([^)]*)\)', h)
+if not m:
+    raise SystemExit("Could not locate HomeScreen declaration")
+params = m.group(1)
+if "onLinux" not in params:
+    h = h[:m.start(1)] + params.rstrip() + ", onLinux: () -> Unit" + h[m.end(1):]
+if "LinuxGuestCard(onLinux)" not in h:
+    anchor = re.search(r'(?m)^\s*Stagger\(\d+\) \{ DeviceStrip\(\) \}', h)
+    if not anchor:
+        raise SystemExit("Could not locate HomeScreen DeviceStrip for Linux guest card")
+    h = h[:anchor.start()] + '            Stagger(4) { LinuxGuestCard(onLinux) }\n' + h[anchor.start():]
+home.write_text(h)
+
+activity = PANE / "app/src/main/java/io/github/jherobred/pane/MainActivity.kt"
+a = activity.read_text()
+if '"linux" -> LinuxGuestScreen' not in a:
+    a = replace_once(a,
+        '                        "machine" -> MachineScreen(onHome = { screen = "home" })',
+        '                        "machine" -> MachineScreen(onHome = { screen = "home" })\n                        "linux" -> LinuxGuestScreen(onBack = { screen = "home" })',
+        "Linux guest navigation")
+# Adapt the current HomeScreen call regardless of whether PocketNT added onNative.
+line = re.search(r'else -> HomeScreen\(onSetup = \{ screen = "setup" \}, onOpen = \{ screen = "machine" \}([^)]*)\)', a)
+if line and "onLinux" not in line.group(0):
+    old = line.group(0)
+    new = old[:-1] + ', onLinux = { screen = "linux" })'
+    a = a.replace(old, new, 1)
+activity.write_text(a)
+
+# No launch path may invoke the old Alpine/PRoot host runtime.
+service = (PANE / "app/src/main/java/io/github/jherobred/pane/VmService.kt").read_text()
+engine = (PANE / "app/src/main/java/io/github/jherobred/pane/Engine.kt").read_text()
+if "Engine.proot" in service or "Alpine" in engine or "PROOT" in engine:
+    raise SystemExit("Alpine/PRoot references remain in the Windows engine path")
+print("Replaced Alpine/PRoot runtime with native Android QEMU; retained direct Linux ARM64 guest support.")
