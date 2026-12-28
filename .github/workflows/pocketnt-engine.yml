@@ -122,6 +122,7 @@ jobs:
           set -euo pipefail
           python3 ../repo-source/patches/integrate_native_qemu.py . ../native-src
           python3 ../repo-source/patches/remove_product_key_injection.py .
+          ! grep -R -nE "edition\.key|<ProductKey>|YTMG3-N6DKC-DKB77-7M9GH-8HVX7|VK7JG-NPHTM-C97JM-9MPGT-3V66T" app/src/main/java/io/github/jherobred/pane/WindowsVm.kt
           python3 ../repo-source/patches/integrate_pocketnt.py . ../pocketnt-source
           python3 ../repo-source/patches/optimize_windows_vm.py .
           python3 ../repo-source/patches/remove_alpine_runtime.py . ../native-src
@@ -149,6 +150,7 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null | sort | tail -n1)"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" >/dev/null
+          chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace assembleDebug
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
