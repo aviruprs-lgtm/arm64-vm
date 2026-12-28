@@ -164,6 +164,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 ../patches/integrate_native_qemu.py . ../native-src
+          python3 ../patches/remove_product_key_injection.py .
           python3 ../patches/optimize_windows_vm.py .
           python3 ../patches/remove_alpine_runtime.py . ../native-src
           python3 - <<'PY'
