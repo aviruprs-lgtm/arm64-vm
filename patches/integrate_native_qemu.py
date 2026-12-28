@@ -19,7 +19,7 @@ dst_libs = PANE / "app/src/main/jniLibs/arm64-v8a"
 if not src_libs.is_dir():
     raise SystemExit(f"Native library output directory missing: {src_libs}")
 required = ("libqube.so", "libcompat-qube.so", "libcompat-musl.so",
-            "libqemu-system-aarch64.so", "libqemu-system-x86_64.so")
+            "libqemu-system-aarch64.so")
 for name in required:
     source = src_libs / name
     if not source.is_file() or source.stat().st_size == 0:
