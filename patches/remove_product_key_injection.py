@@ -59,6 +59,27 @@ if "WindowsVm.Edition.HOME" in u or "WindowsVm.Edition.PRO" in u:
 setup.write_text(u)
 
 v = service.read_text()
+native_launch = """        val fresh = WindowsVm.isDiskFresh(this)
+        try {
+            if (fresh) {
+                WindowsVm.resetFirmware(this)
+                WindowsVm.prepareSetupDisc(this)
+            }
+        } catch (e: Exception) {
+            finish("Couldn't prepare Windows boot media: \${e.message}")
+            return
+        }"""
+native_replacement = """        val fresh = WindowsVm.isDiskFresh(this)
+        try {
+            if (fresh) {
+                WindowsVm.resetFirmware(this)
+            }
+            // Rebuild and sanitize setup media even when an existing VM disk is resumed.
+            WindowsVm.prepareSetupDisc(this)
+        } catch (e: Exception) {
+            finish("Couldn't prepare Windows boot media: \${e.message}")
+            return
+        }"""
 old_launch = """            if (fresh) {
                 WindowsVm.resetFirmware(this)
                 WindowsVm.prepareSetupDisc(this)
@@ -67,13 +88,14 @@ old_launch = """            if (fresh) {
 new_launch = """            if (fresh) {
                 WindowsVm.resetFirmware(this)
             }
-            // Always rebuild setup.iso from the current, sanitized autounattend.xml.
-            // Existing VM disks can outlive an app update and retain a stale setup disc.
+            // Rebuild and sanitize setup media even when an existing VM disk is resumed.
             WindowsVm.prepareSetupDisc(this)
             Engine.proot(this, WindowsVm.qemuArgs(this), WindowsVm.binds(this)).start()"""
-if old_launch in v:
+if native_launch in v:
+    v = v.replace(native_launch, native_replacement, 1)
+elif old_launch in v:
     v = v.replace(old_launch, new_launch, 1)
-elif "Always rebuild setup.iso from the current, sanitized autounattend.xml." not in v:
+elif "Rebuild and sanitize setup media even when an existing VM disk is resumed." not in v:
     raise SystemExit("Could not safely patch VmService setup-disc lifecycle")
 service.write_text(v)
 
@@ -83,7 +105,7 @@ for token in ("YTMG3-N6DKC-DKB77-7M9GH-8HVX7", "VK7JG-NPHTM-C97JM-9MPGT-3V66T", 
     if token in vm.read_text():
         raise SystemExit("Forbidden product-key injection remains in WindowsVm.kt: " + token)
 assert "Regex(\"\"\"<ProductKey" in vm.read_text()
-assert "Always rebuild setup.iso" in service.read_text()
+assert "Rebuild and sanitize setup media even when an existing VM disk is resumed." in service.read_text()
 assert "WindowsVm.prepareSetupDisc(this)" in service.read_text()
 assert "WindowsVm.Edition.SOURCE" in setup.read_text()
 print("PASS: no generic product key is injected.")
