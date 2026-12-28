@@ -105,12 +105,19 @@ shutil.copy2(linux_src, linux_dst)
 # Add a Linux guest card to the home screen and route it to the Linux guest UI.
 home = PANE / "app/src/main/java/io/github/jherobred/pane/Home.kt"
 h = home.read_text()
-m = re.search(r'fun HomeScreen\(([^)]*)\)', h)
-if not m:
+home_start = h.find("fun HomeScreen(")
+if home_start < 0:
     raise SystemExit("Could not locate HomeScreen declaration")
-params = m.group(1)
-if "onLinux" not in params:
-    h = h[:m.start(1)] + params.rstrip() + ", onLinux: () -> Unit" + h[m.end(1):]
+home_line_end = h.find("\\n", home_start)
+if home_line_end < 0:
+    home_line_end = len(h)
+home_line = h[home_start:home_line_end]
+if "onLinux" not in home_line:
+    close = home_line.rfind(")")
+    if close < 0:
+        raise SystemExit("HomeScreen parameter list is malformed")
+    home_line = home_line[:close] + ", onLinux: () -> Unit" + home_line[close:]
+    h = h[:home_start] + home_line + h[home_line_end:]
 if "LinuxGuestCard(onLinux)" not in h:
     anchor = re.search(r'(?m)^\s*Stagger\(\d+\) \{ DeviceStrip\(\) \}', h)
     if not anchor:
@@ -126,11 +133,15 @@ if '"linux" -> LinuxGuestScreen' not in a:
         '                        "machine" -> MachineScreen(onHome = { screen = "home" })\n                        "linux" -> LinuxGuestScreen(onBack = { screen = "home" })',
         "Linux guest navigation")
 # Adapt the current HomeScreen call regardless of whether PocketNT added onNative.
-line = re.search(r'else -> HomeScreen\(onSetup = \{ screen = "setup" \}, onOpen = \{ screen = "machine" \}([^)]*)\)', a)
-if line and "onLinux" not in line.group(0):
-    old = line.group(0)
-    new = old[:-1] + ', onLinux = { screen = "linux" })'
-    a = a.replace(old, new, 1)
+for line in a.splitlines():
+    if 'else -> HomeScreen(onSetup = { screen = "setup" }, onOpen = { screen = "machine" }' in line and "onLinux" not in line:
+        old = line
+        close = old.rfind(")")
+        if close < 0:
+            raise SystemExit("MainActivity HomeScreen call is malformed")
+        new = old[:close] + ', onLinux = { screen = "linux" })' + old[close + 1:]
+        a = a.replace(old, new, 1)
+        break
 activity.write_text(a)
 
 # No launch path may invoke the old Alpine/PRoot host runtime.
