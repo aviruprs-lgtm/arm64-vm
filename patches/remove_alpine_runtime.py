@@ -61,10 +61,17 @@ w = replace_once(w,
     'Engine.run(Engine.proot(ctx, listOf("xorriso", "-as", "mkisofs", "-quiet", "-J", "-R", "-V", "PANE_SETUP", "-o", "${d.path}/setup.iso", setup.path), listOf(d.path)))',
     '// QEMU exposes this directory as a writable FAT volume; no ISO builder is required.',
     "Windows setup media without xorriso")
-w = replace_once(w,
-    '"-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/qemu/edk2-aarch64-code.fd",',
-    '"-drive", "if=pflash,format=raw,readonly=on,file=${Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath}",',
-    "Windows UEFI code firmware")
+firmware_block = re.compile(
+    r'        val firmwareCode = if \\(NativeQemu\\.isAvailable\\(ctx\\)\\) \\{.*?        \\} else "/usr/share/qemu/edk2-aarch64-code\\.fd"\\n',
+    re.S
+)
+if firmware_block.search(w):
+    w = firmware_block.sub('        val firmwareCode = Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath\\n', w, count=1)
+elif 'file=$firmwareCode' not in w:
+    w = replace_once(w,
+        '"-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/qemu/edk2-aarch64-code.fd",',
+        '"-drive", "if=pflash,format=raw,readonly=on,file=${Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath}",',
+        "Windows UEFI code firmware")
 w = replace_once(w,
     '"-drive", "if=none,id=disk,format=qcow2,file=$d/disk.qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap",',
     '"-drive", "if=none,id=disk,format=raw,file=$d/disk.raw,cache=writeback,aio=threads",',
