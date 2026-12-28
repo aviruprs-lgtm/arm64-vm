@@ -133,11 +133,22 @@ home.write_text(h)
 
 manifest = PANE / "app/src/main/AndroidManifest.xml"
 manifest_text = manifest.read_text()
+if "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" not in manifest_text:
+    manifest_text = manifest_text.replace(
+        '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
+        '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />'
+    )
+manifest_text = manifest_text.replace(
+    '<service\\n            android:name=".VmService"\\n            android:exported="false" />',
+    '<service android:name=".VmService" android:exported="false" android:foregroundServiceType="specialUse">\\n'
+    '            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Runs the Windows ARM64 virtual machine" />\\n'
+    '        </service>'
+)
 if 'android:name=".LinuxGuestService"' not in manifest_text:
     service_decl = """
-        <service
-            android:name=".LinuxGuestService"
-            android:exported="false" />
+        <service android:name=".LinuxGuestService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Runs a user-selected Linux ARM64 virtual machine" />
+        </service>
 """
     manifest_text = manifest_text.replace("</application>", service_decl + "    </application>")
 manifest.write_text(manifest_text)
