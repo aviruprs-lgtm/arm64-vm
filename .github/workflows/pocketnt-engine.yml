@@ -9,6 +9,7 @@ on:
       - "patches/integrate_pocketnt.py"
       - "patches/optimize_windows_vm.py"
       - "patches/integrate_native_qemu.py"
+      - "patches/remove_product_key_injection.py"
       - "patches/remove_alpine_runtime.py"
       - "patches/NativeVmService.kt"
       - "patches/NativeLinuxGuest.kt"
@@ -120,6 +121,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 ../repo-source/patches/integrate_native_qemu.py . ../native-src
+          python3 ../repo-source/patches/remove_product_key_injection.py .
           python3 ../repo-source/patches/integrate_pocketnt.py . ../pocketnt-source
           python3 ../repo-source/patches/optimize_windows_vm.py .
           python3 ../repo-source/patches/remove_alpine_runtime.py . ../native-src
