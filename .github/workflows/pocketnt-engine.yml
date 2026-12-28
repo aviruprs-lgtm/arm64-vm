@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/pocketnt-engine.yml"
       - "patches/integrate_pocketnt.py"
+      - "patches/optimize_windows_vm.py"
       - "patches/integrate_native_qemu.py"
       - "patches/fetch-arm32-proot.py"
       - "POCKETNT-SOURCE-OFFER.md"
@@ -115,6 +116,7 @@ jobs:
           python3 ../repo-source/patches/integrate_native_qemu.py . ../native-src
           python3 ../repo-source/patches/fetch-arm32-proot.py
           python3 ../repo-source/patches/integrate_pocketnt.py . ../pocketnt-source
+          python3 ../repo-source/patches/optimize_windows_vm.py .
           python3 - <<'PY'
           from pathlib import Path
           p = Path("app/build.gradle.kts")
