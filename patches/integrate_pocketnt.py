@@ -298,11 +298,7 @@ agp = match.group(1)
 
 android {{
     namespace = "com.pocketnt.app"
-    compileSdk {{
-        version = release(37) {{
-            minorApiLevel = 2
-        }}
-    }}
+    compileSdk = 36
     defaultConfig {{
         minSdk = 26
     }}
