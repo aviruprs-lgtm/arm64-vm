@@ -108,7 +108,7 @@ h = home.read_text()
 home_start = h.find("fun HomeScreen(")
 if home_start < 0:
     raise SystemExit("Could not locate HomeScreen declaration")
-home_line_end = h.find("\\n", home_start)
+home_line_end = h.find("\n", home_start)
 if home_line_end < 0:
     home_line_end = len(h)
 home_line = h[home_start:home_line_end]
