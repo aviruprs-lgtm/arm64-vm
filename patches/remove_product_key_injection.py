@@ -59,43 +59,18 @@ if "WindowsVm.Edition.HOME" in u or "WindowsVm.Edition.PRO" in u:
 setup.write_text(u)
 
 v = service.read_text()
-native_launch = """        val fresh = WindowsVm.isDiskFresh(this)
-        try {
-            if (fresh) {
-                WindowsVm.resetFirmware(this)
-                WindowsVm.prepareSetupDisc(this)
-            }
-        } catch (e: Exception) {
-            finish("Couldn't prepare Windows boot media: \${e.message}")
-            return
-        }"""
-native_replacement = """        val fresh = WindowsVm.isDiskFresh(this)
-        try {
-            if (fresh) {
+import re
+pattern = re.compile(
+    r"if \(fresh\) \{\s*WindowsVm\.resetFirmware\(this\)\s*WindowsVm\.prepareSetupDisc\(this\)\s*\}",
+    re.MULTILINE
+)
+replacement = """if (fresh) {
                 WindowsVm.resetFirmware(this)
             }
             // Rebuild and sanitize setup media even when an existing VM disk is resumed.
-            WindowsVm.prepareSetupDisc(this)
-        } catch (e: Exception) {
-            finish("Couldn't prepare Windows boot media: \${e.message}")
-            return
-        }"""
-old_launch = """            if (fresh) {
-                WindowsVm.resetFirmware(this)
-                WindowsVm.prepareSetupDisc(this)
-            }
-            Engine.proot(this, WindowsVm.qemuArgs(this), WindowsVm.binds(this)).start()"""
-new_launch = """            if (fresh) {
-                WindowsVm.resetFirmware(this)
-            }
-            // Rebuild and sanitize setup media even when an existing VM disk is resumed.
-            WindowsVm.prepareSetupDisc(this)
-            Engine.proot(this, WindowsVm.qemuArgs(this), WindowsVm.binds(this)).start()"""
-if native_launch in v:
-    v = v.replace(native_launch, native_replacement, 1)
-elif old_launch in v:
-    v = v.replace(old_launch, new_launch, 1)
-elif "Rebuild and sanitize setup media even when an existing VM disk is resumed." not in v:
+            WindowsVm.prepareSetupDisc(this)"""
+v, count = pattern.subn(replacement, v, count=1)
+if count != 1 and "Rebuild and sanitize setup media even when an existing VM disk is resumed." not in v:
     raise SystemExit("Could not safely patch VmService setup-disc lifecycle")
 service.write_text(v)
 
