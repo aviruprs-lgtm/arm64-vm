@@ -329,7 +329,7 @@ app_gradle.write_text(ag)
 # Add the Native mode card to WinDroid's home screen.
 home = PANE / "app/src/main/java/io/github/jherobred/pane/Home.kt"
 h = home.read_text()
-sig = re.search(r"(?m)^fun HomeScreen\(([^\\n]*)\)", h)
+sig = re.search(r"(?m)^fun HomeScreen\(([^\n]*)\)", h)
 if not sig:
     raise SystemExit("HomeScreen declaration not found")
 params = sig.group(1)
@@ -337,7 +337,7 @@ if "onNative" not in params:
     updated = params[:-1] + ", onNative: () -> Unit)" if params.endswith(")") else params + ", onNative: () -> Unit"
     h = h[:sig.start(1)] + updated + h[sig.end(1):]
 if "NativeCard(onClick = onNative)" not in h:
-    marker = re.search(r'(?m)^\\s*Stagger\\(\\d+\\) \\{ DeviceStrip\\(\\) \\}', h)
+    marker = re.search(r'(?m)^\s*Stagger\\(\d+\\) \\{ DeviceStrip\\(\\) \\}', h)
     if not marker:
         raise SystemExit("HomeScreen DeviceStrip anchor not found")
     h = h[:marker.start()] + '            Stagger(3) { NativeCard(onClick = onNative) }\n' + h[marker.start():]
