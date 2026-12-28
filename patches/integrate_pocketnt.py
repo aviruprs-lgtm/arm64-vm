@@ -234,12 +234,13 @@ manifest.write_text("""<?xml version="1.0" encoding="utf-8"?>
         </service>
         <provider
             android:name="com.pocketnt.app.WindowsFiles"
-            android:authorities="\${applicationId}.files"
+            android:authorities="@APPLICATION_ID@.files"
             android:exported="false"
             android:grantUriPermissions="true" />
     </application>
 </manifest>
 """)
+manifest.write_text(manifest.read_text().replace("@APPLICATION_ID@", chr(36) + "{applicationId}"))
 
 # The binaries are static Android executables, deliberately stored as lib*.so so
 # Android extracts them into nativeLibraryDir, the executable location PocketNT uses.
