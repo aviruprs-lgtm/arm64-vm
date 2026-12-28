@@ -106,6 +106,9 @@ jobs:
           test -s native-src/COPYING
           mkdir -p native-src/qubevm/src/main/libs
           cp -a "$RUNNER_TEMP/native-prebuilt/arm64-v8a" native-src/qubevm/src/main/libs/
+          mkdir -p native-src/qubevm/src/main/assets
+          test -s "$RUNNER_TEMP/native-prebuilt/roms/QUBE_ARM_EFI.fd"
+          cp -a "$RUNNER_TEMP/native-prebuilt/roms" native-src/qubevm/src/main/assets/
           mkdir -p native-src/qubevm/src/main/jni/qemu
           curl --fail --location --retry 3 \
             https://raw.githubusercontent.com/qemu/qemu/v11.2.0/COPYING \
