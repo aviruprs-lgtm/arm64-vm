@@ -136,12 +136,12 @@ manifest_text = manifest.read_text()
 if "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" not in manifest_text:
     manifest_text = manifest_text.replace(
         '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
-        '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />'
+        '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />'
     )
 manifest_text = manifest_text.replace(
-    '<service\\n            android:name=".VmService"\\n            android:exported="false" />',
-    '<service android:name=".VmService" android:exported="false" android:foregroundServiceType="specialUse">\\n'
-    '            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Runs the Windows ARM64 virtual machine" />\\n'
+    '<service\n            android:name=".VmService"\n            android:exported="false" />',
+    '<service android:name=".VmService" android:exported="false" android:foregroundServiceType="specialUse">\n'
+    '            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Runs the Windows ARM64 virtual machine" />\n'
     '        </service>'
 )
 if 'android:name=".LinuxGuestService"' not in manifest_text:
