@@ -13,7 +13,6 @@ on:
       - "patches/NativeVmService.kt"
       - "patches/NativeLinuxGuest.kt"
       - "patches/Engine.kt"
-      - "patches/fetch-arm32-proot.py"
       - "POCKETNT-SOURCE-OFFER.md"
 
 permissions:
