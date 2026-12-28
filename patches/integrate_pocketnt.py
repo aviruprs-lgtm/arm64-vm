@@ -331,9 +331,13 @@ home = PANE / "app/src/main/java/io/github/jherobred/pane/Home.kt"
 h = home.read_text()
 old_sig = "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit)"
 new_sig = "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit, onNative: () -> Unit)"
+builder_sig = "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit, onBuilder: () -> Unit)"
+builder_native_sig = "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit, onBuilder: () -> Unit, onNative: () -> Unit)"
 if old_sig in h:
     h = h.replace(old_sig, new_sig, 1)
-elif new_sig not in h:
+elif builder_sig in h:
+    h = h.replace(builder_sig, builder_native_sig, 1)
+elif builder_native_sig not in h and new_sig not in h:
     raise SystemExit("HomeScreen signature changed; refusing a fuzzy patch")
 old_strip = "            Spacer(Modifier.height(20.dp))\n            Stagger(3) { DeviceStrip() }"
 new_strip = """            Spacer(Modifier.height(20.dp))
@@ -345,7 +349,10 @@ new_strip = """            Spacer(Modifier.height(20.dp))
 if old_strip in h:
     h = h.replace(old_strip, new_strip, 1)
 elif "NativeCard(onClick = onNative)" not in h:
-    raise SystemExit("HomeScreen device strip insertion point missing")
+    marker = "            Stagger(4) { DeviceStrip() }"
+    if marker not in h:
+        raise SystemExit("HomeScreen device strip insertion point missing")
+    h = h.replace(marker, "            if (Build.VERSION.SDK_INT >= 29 && Build.SUPPORTED_ABIS.contains(\"arm64-v8a\")) {\n                Stagger(3) { NativeCard(onClick = onNative) }\n                Spacer(Modifier.height(20.dp))\n            }\n" + marker, 1)
 native_card = """
 @Composable
 private fun NativeCard(onClick: () -> Unit) {
