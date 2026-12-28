@@ -14,6 +14,8 @@ import java.io.*;
 import java.nio.*;
 import java.nio.channels.FileChannel;
 import android.os.ParcelFileDescriptor;
+import android.os.StatFs;
+import java.security.MessageDigest;
 import java.util.*;
 
 public class MainActivity extends Activity {
@@ -38,22 +40,49 @@ public class MainActivity extends Activity {
   private String displayName(Uri u){ try(Cursor c=getContentResolver().query(u,null,null,null,null)){ if(c!=null&&c.moveToFirst()){int n=c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if(n>=0)return c.getString(n);} }catch(Exception ignored){} return u.getLastPathSegment(); }
   private void inspect(){
     if(source==null){status.setText("Select an ISO first.");return;}
-    status.setText("Inspecting ISO structure…"); details.setText("");
+    status.setText("Preparing a safe local working copy…"); details.setText("");
     new Thread(()->{
-      String out;
-      try(ParcelFileDescriptor pfd=getContentResolver().openFileDescriptor(source,"r"); FileInputStream in=new FileInputStream(pfd.getFileDescriptor()); FileChannel ch=in.getChannel()){
-        long size=ch.size(); long pvd=-1; ByteBuffer sec=ByteBuffer.allocate(2048);
-        for(long lba=16;lba<64;lba++){ sec.clear(); if(ch.read(sec,lba*2048)!=2048)break; sec.flip(); int type=sec.get()&255; byte[] id=new byte[5]; sec.get(id); String ident=new String(id,java.nio.charset.StandardCharsets.US_ASCII); if("CD001".equals(ident)&&type==1){pvd=lba;break;} }
-        if(pvd<0) throw new IOException("ISO9660 primary volume descriptor not found. This may be UDF-only or an unsupported image.");
-        sec.clear(); ch.read(sec,pvd*2048); sec.flip(); sec.position(80); long volume=Integer.toUnsignedLong(sec.order(ByteOrder.LITTLE_ENDIAN).getInt()); sec.position(156); sec.order(ByteOrder.LITTLE_ENDIAN); int len=sec.get()&255; if(len<34)throw new IOException("Invalid root directory record"); sec.get(); long rootLba=Integer.toUnsignedLong(sec.getInt()); long rootSize=Integer.toUnsignedLong(sec.order(ByteOrder.LITTLE_ENDIAN).getInt());
-        ArrayList<String> hits=new ArrayList<>(); walk(ch,rootLba,rootSize,"",hits,0);
-        StringBuilder s=new StringBuilder(); s.append("File: ").append(displayName(source)).append("\nISO size: ").append(fmt(size)).append("\nVolume sectors: ").append(volume).append("\n\nWindows payload candidates:\n");
-        if(hits.isEmpty())s.append("No install.wim / install.esd found in ISO9660 directory tree. Image may use UDF or an unusual layout.");
-        else for(String h:hits)s.append("• ").append(h).append("\n");
-        s.append("\nArchitecture verification: pending WIM metadata reader.\nComponent inventory: pending native WIM servicing engine.");
-        out=s.toString();
-      }catch(Exception e){out="Inspection failed: "+e.getMessage();}
-      final String result=out; runOnUiThread(()->{status.setText("Inspection finished");details.setText(result);});
+      File temp=null;
+      try {
+        String name=displayName(source);
+        long expected=-1L;
+        try(Cursor c=getContentResolver().query(source,new String[]{OpenableColumns.SIZE},null,null,null)){
+          if(c!=null&&c.moveToFirst()){int ix=c.getColumnIndex(OpenableColumns.SIZE);if(ix>=0&&!c.isNull(ix))expected=c.getLong(ix);}
+        }
+        if(expected==0) throw new IOException("The selected ISO is empty.");
+        File workspace=new File(getExternalFilesDir(null),"offline-image-builder");
+        if(!workspace.exists()&&!workspace.mkdirs()) throw new IOException("Cannot create the private workspace.");
+        long needed=expected>0?expected:8L*1024*1024*1024;
+        StatFs fs=new StatFs(workspace.getAbsolutePath());
+        if(fs.getAvailableBytes()<needed+512L*1024*1024) throw new IOException("Not enough free storage for a safe working copy. Keep the original ISO untouched and free at least the ISO size plus 512 MB.");
+        String safe=name.replaceAll("[^A-Za-z0-9._-]","_");
+        temp=new File(workspace,"source-"+safe+".partial");
+        File target=new File(workspace,"source-"+safe);
+        MessageDigest digest=MessageDigest.getInstance("SHA-256");
+        long copied=0;
+        try(InputStream in=getContentResolver().openInputStream(source)){
+          if(in==null) throw new IOException("Android could not open the selected ISO.");
+          try(BufferedInputStream bin=new BufferedInputStream(in,1024*1024);
+              BufferedOutputStream out=new BufferedOutputStream(new FileOutputStream(temp),1024*1024)){
+            byte[] buf=new byte[1024*1024]; int n;
+            while((n=bin.read(buf))!=-1){out.write(buf,0,n);digest.update(buf,0,n);copied+=n;}
+          }
+        }
+        if(copied==0 || (expected>0&&copied!=expected)) throw new IOException("The ISO copy is incomplete. Expected "+expected+" bytes; copied "+copied+".");
+        StringBuilder hash=new StringBuilder(); for(byte b:digest.digest())hash.append(String.format(java.util.Locale.US,"%02x",b));
+        WindowsIsoInspector.Report report=WindowsIsoInspector.INSTANCE.inspect(temp);
+        File old=new File(workspace,target.getName()+".previous");
+        if(target.exists()){if(old.exists())old.delete();if(!target.renameTo(old))throw new IOException("Could not preserve previous workspace copy.");}
+        if(!temp.renameTo(target)){if(old.exists())old.renameTo(target);throw new IOException("Could not finalize the validated workspace copy.");}
+        if(old.exists())old.delete();
+        try(FileWriter w=new FileWriter(new File(workspace,target.getName()+".sha256"))){w.write(hash+"  "+target.getName()+"\n");}
+        String result="Source: "+name+"\nWorking copy: "+target.getAbsolutePath()+"\nSize: "+fmt(copied)+"\nSHA-256: "+hash+"\n\n"+report.summary()+"\n\nOriginal ISO was not modified.";
+        runOnUiThread(()->{status.setText("ISO copied, integrity-checked and inspected.");details.setText(result);});
+      } catch(Exception e) {
+        if(temp!=null)temp.delete();
+        String error="Inspection failed: "+(e.getMessage()==null?e.toString():e.getMessage());
+        runOnUiThread(()->{status.setText(error);details.setText("");});
+      }
     }).start();
   }
   private void walk(FileChannel ch,long lba,long bytes,String path,List<String> hits,int depth)throws IOException{
