@@ -293,7 +293,7 @@ if not match:
     raise SystemExit("could not determine Android Gradle Plugin version")
 agp = match.group(1)
 (MODULE / "build.gradle.kts").write_text(f"""plugins {{
-    id("com.android.library") version "{agp}"
+    id("com.android.library")
 }}
 
 android {{
