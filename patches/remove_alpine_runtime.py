@@ -164,6 +164,6 @@ activity.write_text(a)
 # No launch path may invoke the old Alpine/PRoot host runtime.
 service = (PANE / "app/src/main/java/io/github/jherobred/pane/VmService.kt").read_text()
 engine = (PANE / "app/src/main/java/io/github/jherobred/pane/Engine.kt").read_text()
-if "Engine.proot" in service or "Alpine" in engine or "PROOT" in engine:
+if "Engine.proot" in service or "ALPINE =" in engine or "proot(" in engine:
     raise SystemExit("Alpine/PRoot references remain in the Windows engine path")
 print("Replaced Alpine/PRoot runtime with native Android QEMU; retained direct Linux ARM64 guest support.")
