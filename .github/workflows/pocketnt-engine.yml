@@ -1,0 +1,154 @@
+name: WinDroid Hybrid APK with PocketNT
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [windroid-pocketnt-engine]
+    paths:
+      - ".github/workflows/pocketnt-engine.yml"
+      - "patches/integrate_pocketnt.py"
+      - "patches/integrate_native_qemu.py"
+      - "patches/fetch-arm32-proot.py"
+      - "POCKETNT-SOURCE-OFFER.md"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: windroid-pocketnt-${ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      QUBEVM_COMMIT: d0e26e98edc79a9862e8044781c0e9e1e0a5b062
+      PANE_COMMIT: 4dde754cc6d1f1992f083317fe3dc6eb68e1d7d0
+      POCKETNT_COMMIT: 9e699bc24ab556db337dc28504276a7ca8b27ad3
+      NATIVE_QEMU_RUN_ID: "52167616620"
+    steps:
+      - name: Checkout WinDroid integration
+        uses: actions/checkout@v4
+        with:
+          ref: windroid-pocketnt-engine
+          path: repo-source
+
+      - name: Download the verified native QEMU libraries
+        uses: actions/download-artifact@v4
+        with:
+          name: WinDroid-Native-QEMU-ARM64-experimental
+          path: ${ runner.temp }}/native-prebuilt
+          run-id: ${ env.NATIVE_QEMU_RUN_ID }}
+          repository: aviruprs-lgtm/arm64-vm
+          github-token: ${ secrets.GITHUB_TOKEN }}
+
+      - name: Checkout pinned Pane base
+        uses: actions/checkout@v4
+        with:
+          repository: jherobred/Windows11-On-Mobile
+          ref: ${ env.PANE_COMMIT }}
+          path: pane-source
+
+      - name: Checkout pinned PocketNT source
+        uses: actions/checkout@v4
+        with:
+          repository: everettjf/PocketNT
+          ref: ${ env.POCKETNT_COMMIT }}
+          path: pocketnt-source
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install native build dependencies, Zig and Android NDK
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y cmake ninja-build make pkg-config curl unzip xz-utils
+          python3 -m pip install --break-system-packages ziglang==0.17.0
+          printf '#!/bin/sh\nexec python3 -m ziglang "$@"\n' | sudo tee /usr/local/bin/zig >/dev/null
+          sudo chmod +x /usr/local/bin/zig
+          zig version
+          SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null | sort | tail -n1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "ndk;29.0.14206865" "platforms;android-36" "build-tools;36.0.0" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+      - name: Build PocketNT ARM64 kernel, setup tool, GPU/audio and Windows drivers
+        working-directory: pocketnt-source
+        run: |
+          set -euo pipefail
+          ./scripts/build_kernel.sh
+          ./scripts/build_driver.sh
+          ./scripts/build_shell.sh
+          test -s build/android/pocketnt
+          test -s build/android/pntsetup
+          test -s build/android/pntgpu
+          test -s build/android/pntsound
+
+      - name: Reconstruct pinned QubeVM source and license materials
+        run: |
+          set -euo pipefail
+          mkdir -p native-src
+          curl --fail --location --retry 3 \
+            "https://codeload.github.com/rhn-1k/QubeVM/tar.gz/$QUBEVM_COMMIT" \
+            -o qubevm-source.tar.gz
+          tar -xzf qubevm-source.tar.gz --strip-components=1 -C native-src
+          test -s native-src/COPYING
+          mkdir -p native-src/qubevm/src/main/libs
+          cp -a "$RUNNER_TEMP/native-prebuilt/arm64-v8a" native-src/qubevm/src/main/libs/
+          mkdir -p native-src/qubevm/src/main/jni/qemu
+          curl --fail --location --retry 3 \
+            https://raw.githubusercontent.com/qemu/qemu/v11.2.0/COPYING \
+            -o native-src/qubevm/src/main/jni/qemu/COPYING
+          test -s native-src/qubevm/src/main/libs/arm64-v8a/libqemu-system-aarch64.so
+
+      - name: Integrate QEMU, PocketNT, offline IoT setup and compatibility runtime
+        working-directory: pane-source
+        run: |
+          set -euo pipefail
+          python3 ../repo-source/patches/integrate_native_qemu.py . ../native-src
+          python3 ../repo-source/patches/fetch-arm32-proot.py
+          python3 ../repo-source/patches/integrate_pocketnt.py . ../pocketnt-source
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          old = 'abiFilters += listOf("arm64-v8a", "x86_64")'
+          new = 'abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")'
+          if old in s:
+              s = s.replace(old, new, 1)
+          elif new not in s:
+              raise SystemExit("ABI filter insertion point missing")
+          p.write_text(s)
+          PY
+
+      - name: Build and verify APK
+        working-directory: pane-source
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.android
+          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 \
+            -dname "CN=Android Debug"
+          SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null | sort | tail -n1)"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" >/dev/null
+          ./gradlew --no-daemon --stacktrace assembleDebug
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/lib(pocketnt|pntsetup|pntgpu|pntsound|qemu-system-aarch64|qube)\.so'
+
+      - name: Upload WinDroid hybrid APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinDroid-Hybrid-PocketNT-APK
+          path: pane-source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
