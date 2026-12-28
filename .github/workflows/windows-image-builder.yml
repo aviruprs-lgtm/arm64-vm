@@ -1,0 +1,52 @@
+name: Validate Windows image builder
+
+on:
+  push:
+    paths:
+      - "windows11-image-builder/**"
+      - ".github/workflows/windows-image-builder.yml"
+  pull_request:
+    paths:
+      - "windows11-image-builder/**"
+      - ".github/workflows/windows-image-builder.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-validation:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate PowerShell syntax
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD "windows11-image-builder/Build-Windows11Arm64.ps1"),
+            [ref]$null,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List
+            throw "PowerShell parser found syntax errors."
+          }
+      - name: Validate profile policy
+        shell: pwsh
+        run: |
+          $path = "windows11-image-builder/profiles/profiles.json"
+          $policy = Get-Content $path -Raw | ConvertFrom-Json
+          foreach ($required in @("audit", "native-arm64", "windroid", "balanced")) {
+            if (-not $policy.profiles.PSObject.Properties[$required]) {
+              throw "Missing profile: $required"
+            }
+            if (@($policy.profiles.$required.removeProvisionedAppx).Count -ne 0) {
+              throw "Initial profiles must not remove AppX packages without tested allowlists."
+            }
+          }
+          foreach ($key in @("allowWildcardRemoval", "allowCapabilityRemoval", "allowWindowsFeatureRemoval", "allowDriverRemoval", "allowServicingStackRemoval", "allowDefenderRemoval", "allowStoreRemoval", "allowRecoveryRemoval", "allowShellRemoval", "allowCompatibilityLayerRemoval")) {
+            if ($policy.policy.$key -ne $false) { throw "Unsafe policy enabled: $key" }
+          }
+          if ($policy.protectedFeatures.Count -lt 8) { throw "Protected component policy is incomplete." }
+          Write-Host "Profile policy validated."
