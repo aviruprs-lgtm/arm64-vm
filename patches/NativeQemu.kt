@@ -7,7 +7,7 @@ import java.io.File
 
 /**
  * Experimental native QEMU backend. QEMU runs on a worker thread through the QubeVM JNI bridge.
- * The Alpine/PRoot engine remains available for image utilities and as a rollback path.
+ * The engine is launched directly by Android; no Alpine or PRoot runtime is involved.
  */
 object NativeQemu {
     private const val QEMU_LIBRARY = "libqemu-system-aarch64.so"
