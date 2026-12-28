@@ -16,7 +16,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: windroid-pocketnt-${ github.ref }}
+  group: windroid-pocketnt-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,7 +27,7 @@ jobs:
       QUBEVM_COMMIT: d0e26e98edc79a9862e8044781c0e9e1e0a5b062
       PANE_COMMIT: 4dde754cc6d1f1992f083317fe3dc6eb68e1d7d0
       POCKETNT_COMMIT: 9e699bc24ab556db337dc28504276a7ca8b27ad3
-      NATIVE_QEMU_RUN_ID: "52167616620"
+      NATIVE_QEMU_RUN_ID: "52244615726"
     steps:
       - name: Checkout WinDroid integration
         uses: actions/checkout@v4
@@ -39,23 +39,23 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: WinDroid-Native-QEMU-ARM64-experimental
-          path: ${ runner.temp }}/native-prebuilt
-          run-id: ${ env.NATIVE_QEMU_RUN_ID }}
+          path: ${{ runner.temp }}/native-prebuilt
+          run-id: ${{ env.NATIVE_QEMU_RUN_ID }}
           repository: aviruprs-lgtm/arm64-vm
-          github-token: ${ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Checkout pinned Pane base
         uses: actions/checkout@v4
         with:
           repository: jherobred/Windows11-On-Mobile
-          ref: ${ env.PANE_COMMIT }}
+          ref: ${{ env.PANE_COMMIT }}
           path: pane-source
 
       - name: Checkout pinned PocketNT source
         uses: actions/checkout@v4
         with:
           repository: everettjf/PocketNT
-          ref: ${ env.POCKETNT_COMMIT }}
+          ref: ${{ env.POCKETNT_COMMIT }}
           path: pocketnt-source
 
       - name: Set up Java
