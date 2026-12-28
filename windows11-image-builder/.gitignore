@@ -1,0 +1,9 @@
+work/
+output/
+*.iso
+*.wim
+*.esd
+*.vhd
+*.vhdx
+*.vmdk
+*.qcow2
