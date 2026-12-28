@@ -164,7 +164,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 ../patches/integrate_native_qemu.py . ../native-src
-          python3 ../patches/fetch-arm32-proot.py
           python3 ../patches/remove_alpine_runtime.py . ../native-src
           python3 - <<'PY'
           from pathlib import Path
