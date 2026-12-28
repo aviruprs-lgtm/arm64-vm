@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 ../repo-source/patches/integrate_native_qemu.py . ../native-src
-          python3 ../repo-source/patches/fetch-arm32-proot.py
+          python3 ../repo-source/patches/remove_alpine_runtime.py . ../native-src
           python3 - <<'PY'
           from pathlib import Path
           p = Path("app/build.gradle.kts")
