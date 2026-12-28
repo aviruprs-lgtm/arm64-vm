@@ -64,11 +64,23 @@ try {
     if (-not $volume) { throw 'Could not determine mounted ISO drive letter.' }
     $isoRoot = $volume.DriveLetter + ':\'
     $installWim = Join-Path $isoRoot 'sources\install.wim'
-    if (-not (Test-Path -LiteralPath $installWim)) {
-        throw 'Source ISO does not contain sources\install.wim. ESD-only media is not supported by this initial builder.'
+    $installEsd = Join-Path $isoRoot 'sources\install.esd'
+    $sourceImagePath = $null
+    if (Test-Path -LiteralPath $installWim) {
+        $sourceImagePath = $installWim
+    }
+    elseif (Test-Path -LiteralPath $installEsd) {
+        $sourceImagePath = Join-Path $workRoot 'source-from-esd.wim'
+        if (Test-Path -LiteralPath $sourceImagePath) { Remove-Item -LiteralPath $sourceImagePath -Force }
+        Export-WindowsImage -SourceImagePath $installEsd -SourceIndex $ImageIndex -DestinationImagePath $sourceImagePath -CompressionType max -CheckIntegrity | Out-Null
+        $ImageIndex = 1
+        $report.actions += 'Converted selected ESD index to a temporary WIM for servicing.'
+    }
+    else {
+        throw 'Source ISO must contain sources\install.wim or sources\install.esd.'
     }
 
-    $images = @(Get-WindowsImage -ImagePath $installWim)
+    $images = @(Get-WindowsImage -ImagePath $sourceImagePath)
     $image = $images | Where-Object ImageIndex -eq $ImageIndex | Select-Object -First 1
     if (-not $image) {
         $available = ($images | ForEach-Object { "$($_.ImageIndex): $($_.ImageName)" }) -join '; '
@@ -80,7 +92,7 @@ try {
 
     if (Test-Path -LiteralPath $mountWim) { Remove-Item -LiteralPath $mountWim -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $mountWim | Out-Null
-    Mount-WindowsImage -ImagePath $installWim -Index $ImageIndex -Path $mountWim | Out-Null
+    Mount-WindowsImage -ImagePath $sourceImagePath -Index $ImageIndex -Path $mountWim | Out-Null
     try {
         $inventory = [ordered]@{
             sourceImage = $image
@@ -122,9 +134,11 @@ try {
     Copy-Item -Path (Join-Path $isoRoot '*') -Destination $content -Recurse -Force
 
     $contentWim = Join-Path $content 'sources\install.wim'
+    $contentEsd = Join-Path $content 'sources\install.esd'
+    if (Test-Path -LiteralPath $contentEsd) { Remove-Item -LiteralPath $contentEsd -Force }
     $optimizedWim = Join-Path $workRoot 'install-optimized.wim'
     if (Test-Path -LiteralPath $optimizedWim) { Remove-Item -LiteralPath $optimizedWim -Force }
-    Export-WindowsImage -SourceImagePath $installWim -SourceIndex $ImageIndex -DestinationImagePath $optimizedWim -CompressionType max -CheckIntegrity | Out-Null
+    Export-WindowsImage -SourceImagePath $sourceImagePath -SourceIndex $ImageIndex -DestinationImagePath $optimizedWim -CompressionType max -CheckIntegrity | Out-Null
     Copy-Item -LiteralPath $optimizedWim -Destination $contentWim -Force
 
     $oscdimg = Get-Command $OscdimgPath -ErrorAction SilentlyContinue
