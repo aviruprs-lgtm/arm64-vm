@@ -329,30 +329,18 @@ app_gradle.write_text(ag)
 # Add the Native mode card to WinDroid's home screen.
 home = PANE / "app/src/main/java/io/github/jherobred/pane/Home.kt"
 h = home.read_text()
-old_sig = "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit)"
-new_sig = "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit, onNative: () -> Unit)"
-builder_sig = "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit, onBuilder: () -> Unit)"
-builder_native_sig = "fun HomeScreen(onSetup: () -> Unit, onOpen: () -> Unit, onBuilder: () -> Unit, onNative: () -> Unit)"
-if old_sig in h:
-    h = h.replace(old_sig, new_sig, 1)
-elif builder_sig in h:
-    h = h.replace(builder_sig, builder_native_sig, 1)
-elif builder_native_sig not in h and new_sig not in h:
-    raise SystemExit("HomeScreen signature changed; refusing a fuzzy patch")
-old_strip = "            Spacer(Modifier.height(20.dp))\n            Stagger(3) { DeviceStrip() }"
-new_strip = """            Spacer(Modifier.height(20.dp))
-            if (Build.VERSION.SDK_INT >= 29 && Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
-                Stagger(3) { NativeCard(onClick = onNative) }
-                Spacer(Modifier.height(20.dp))
-            }
-            Stagger(4) { DeviceStrip() }"""
-if old_strip in h:
-    h = h.replace(old_strip, new_strip, 1)
-elif "NativeCard(onClick = onNative)" not in h:
-    marker = "            Stagger(4) { DeviceStrip() }"
-    if marker not in h:
-        raise SystemExit("HomeScreen device strip insertion point missing")
-    h = h.replace(marker, "            if (Build.VERSION.SDK_INT >= 29 && Build.SUPPORTED_ABIS.contains(\"arm64-v8a\")) {\n                Stagger(3) { NativeCard(onClick = onNative) }\n                Spacer(Modifier.height(20.dp))\n            }\n" + marker, 1)
+sig = re.search(r"(?m)^fun HomeScreen\(([^\\n]*)\)", h)
+if not sig:
+    raise SystemExit("HomeScreen declaration not found")
+params = sig.group(1)
+if "onNative" not in params:
+    updated = params[:-1] + ", onNative: () -> Unit)" if params.endswith(")") else params + ", onNative: () -> Unit"
+    h = h[:sig.start(1)] + updated + h[sig.end(1):]
+if "NativeCard(onClick = onNative)" not in h:
+    marker = re.search(r'(?m)^\\s*Stagger\\(\\d+\\) \\{ DeviceStrip\\(\\) \\}', h)
+    if not marker:
+        raise SystemExit("HomeScreen DeviceStrip anchor not found")
+    h = h[:marker.start()] + '            Stagger(3) { NativeCard(onClick = onNative) }\n' + h[marker.start():]
 native_card = """
 @Composable
 private fun NativeCard(onClick: () -> Unit) {
@@ -363,7 +351,7 @@ private fun NativeCard(onClick: () -> Unit) {
         Text("Native ARM64 mode", color = Pane.Ink, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(
-            "PocketNT runs compatible Windows applications directly on the device, with shared-memory display and optional Vulkan graphics. This is an app-compatibility environment, not a complete Windows 11 IoT virtual machine.",
+            "PocketNT runs compatible Windows applications directly on the device. This is an app-compatibility environment, not a complete Windows 11 IoT virtual machine.",
             color = Pane.Dim, fontSize = 14.sp,
         )
         Spacer(Modifier.height(16.dp))
@@ -375,22 +363,21 @@ private fun NativeCard(onClick: () -> Unit) {
 if "private fun NativeCard(" not in h:
     marker = "@Composable\nprivate fun DeviceStrip()"
     if marker not in h:
-        raise SystemExit("Home.kt DeviceStrip insertion point missing")
+        raise SystemExit("Home.kt DeviceStrip function not found")
     h = h.replace(marker, native_card + marker, 1)
 home.write_text(h)
 
 main = PANE / "app/src/main/java/io/github/jherobred/pane/MainActivity.kt"
 m = main.read_text()
-old_call = 'else -> HomeScreen(onSetup = { screen = "setup" }, onOpen = { screen = "machine" })'
-new_call = 'else -> HomeScreen(onSetup = { screen = "setup" }, onOpen = { screen = "machine" }, onNative = { startActivity(android.content.Intent(this, com.pocketnt.app.MainActivity::class.java)) })'
-builder_call = 'else -> HomeScreen(onSetup = { screen = "setup" }, onOpen = { screen = "machine" }, onBuilder = { screen = "builder" })'
-builder_native_call = 'else -> HomeScreen(onSetup = { screen = "setup" }, onOpen = { screen = "machine" }, onBuilder = { screen = "builder" }, onNative = { startActivity(android.content.Intent(this, com.pocketnt.app.MainActivity::class.java)) })'
-if old_call in m:
-    m = m.replace(old_call, new_call, 1)
-elif builder_call in m:
-    m = m.replace(builder_call, builder_native_call, 1)
-elif new_call not in m and builder_native_call not in m:
-    raise SystemExit("MainActivity HomeScreen call insertion point missing")
+if "onNative =" not in m:
+    line = next((line for line in m.splitlines() if "HomeScreen(" in line and "onSetup" in line and "onOpen" in line), None)
+    if line is None:
+        raise SystemExit("MainActivity HomeScreen call not found")
+    close = line.rfind(")")
+    if close < 0:
+        raise SystemExit("MainActivity HomeScreen call malformed")
+    new_line = line[:close] + ', onNative = { startActivity(android.content.Intent(this, com.pocketnt.app.MainActivity::class.java)) }' + line[close:]
+    m = m.replace(line, new_line, 1)
 main.write_text(m)
 
 # Ensure the Android package extracts executable native payloads.
