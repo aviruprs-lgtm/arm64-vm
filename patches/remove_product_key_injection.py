@@ -1,38 +1,53 @@
 #!/usr/bin/env python3
-"""Remove mismatched Home/Pro product-key injection from WinDroid's unattended setup."""
+"""Remove mismatched keys and rebuild keyless unattended setup media on every VM launch."""
 from pathlib import Path
 import sys
 
 if len(sys.argv) != 2:
     raise SystemExit("usage: remove_product_key_injection.py PANE_SOURCE")
+
 pane = Path(sys.argv[1]).resolve()
-vm = pane / "app/src/main/java/io/github/jherobred/pane/WindowsVm.kt"
-setup = pane / "app/src/main/java/io/github/jherobred/pane/Setup.kt"
-if not vm.is_file() or not setup.is_file():
-    raise SystemExit("Pane WindowsVm.kt or Setup.kt is missing")
+base = pane / "app/src/main/java/io/github/jherobred/pane"
+vm = base / "WindowsVm.kt"
+setup = base / "Setup.kt"
+service = base / "VmService.kt"
+for f in (vm, setup, service):
+    if not f.is_file():
+        raise SystemExit(f"Required Pane source missing: {f}")
 
 s = vm.read_text()
-old = """    enum class Edition(val label: String, val key: String) {
+old_enum = """    enum class Edition(val label: String, val key: String) {
         // Microsoft's generic install keys. They pick the edition; they don't activate Windows.
         HOME("Home", "YTMG3-N6DKC-DKB77-7M9GH-8HVX7"),
         PRO("Pro", "VK7JG-NPHTM-C97JM-9MPGT-3V66T"),
     }"""
-new = """    // Let the selected Microsoft ISO determine its actual edition.
+new_enum = """    // Use the edition actually present in the selected Microsoft ISO.
+    // Never inject a Home/Pro key into an IoT Enterprise installation.
     enum class Edition(val label: String) {
         SOURCE("From ISO"),
     }"""
-if old in s:
-    s = s.replace(old, new, 1)
-elif new not in s:
+if old_enum in s:
+    s = s.replace(old_enum, new_enum, 1)
+elif new_enum not in s:
     raise SystemExit("Could not safely identify WindowsVm edition/key declaration")
-key_xml = '<ProductKey><Key>${edition.key}</Key><WillShowUI>OnError</WillShowUI></ProductKey>'
-if key_xml in s:
-    s = s.replace(key_xml, "", 1)
-elif "<ProductKey>" in s or "edition.key" in s:
-    raise SystemExit("Unexpected ProductKey XML remains")
-for token in ("YTMG3-N6DKC-DKB77-7M9GH-8HVX7", "VK7JG-NPHTM-C97JM-9MPGT-3V66T", "edition.key", "<ProductKey>"):
-    if token in s:
-        raise SystemExit("Product-key injection remains: " + token)
+
+old_key_xml = '<ProductKey><Key>${edition.key}</Key><WillShowUI>OnError</WillShowUI></ProductKey>'
+if old_key_xml in s:
+    s = s.replace(old_key_xml, "", 1)
+if "edition.key" in s or "<ProductKey>" in s:
+    raise SystemExit("Unexpected ProductKey XML remains in WindowsVm.kt")
+
+# Also scrub setup XML left on an existing VM disk by earlier app versions.
+old_xml_line = '        xml.writeText(xml.readText().replace("\\$WinPEDriver\\$", "Drivers"))'
+new_xml_line = '''        val cleanXml = xml.readText()
+            .replace(Regex("""<ProductKey\\b[^>]*>.*?</ProductKey>""", setOf(RegexOption.DOT_MATCHES_ALL)), "")
+            .replace(Regex("""<ProductKey\\b[^>]*/>"""), "")
+            .replace("\\$WinPEDriver\\$", "Drivers")
+        xml.writeText(cleanXml)'''
+if old_xml_line in s:
+    s = s.replace(old_xml_line, new_xml_line, 1)
+elif "val cleanXml = xml.readText()" not in s:
+    raise SystemExit("Could not safely patch setup XML regeneration/scrubbing point")
 vm.write_text(s)
 
 u = setup.read_text()
@@ -42,6 +57,36 @@ u = u.replace('Text("Edition", color = Pane.Dim, fontSize = 13.sp)', 'Text("Wind
 if "WindowsVm.Edition.HOME" in u or "WindowsVm.Edition.PRO" in u:
     raise SystemExit("Setup UI still references Home/Pro")
 setup.write_text(u)
-assert "<ProductKey>" not in vm.read_text() and "edition.key" not in vm.read_text()
-assert "WindowsVm.Edition.SOURCE" in u
-print("PASS: no product key is injected; the selected ISO supplies the edition.")
+
+v = service.read_text()
+old_launch = """            if (fresh) {
+                WindowsVm.resetFirmware(this)
+                WindowsVm.prepareSetupDisc(this)
+            }
+            Engine.proot(this, WindowsVm.qemuArgs(this), WindowsVm.binds(this)).start()"""
+new_launch = """            if (fresh) {
+                WindowsVm.resetFirmware(this)
+            }
+            // Always rebuild setup.iso from the current, sanitized autounattend.xml.
+            // Existing VM disks can outlive an app update and retain a stale setup disc.
+            WindowsVm.prepareSetupDisc(this)
+            Engine.proot(this, WindowsVm.qemuArgs(this), WindowsVm.binds(this)).start()"""
+if old_launch in v:
+    v = v.replace(old_launch, new_launch, 1)
+elif "Always rebuild setup.iso from the current, sanitized autounattend.xml." not in v:
+    raise SystemExit("Could not safely patch VmService setup-disc lifecycle")
+service.write_text(v)
+
+# Static acceptance checks: source no longer injects keys; stale XML is scrubbed;
+# setup disc is rebuilt for both fresh and existing VM disks.
+for token in ("YTMG3-N6DKC-DKB77-7M9GH-8HVX7", "VK7JG-NPHTM-C97JM-9MPGT-3V66T", "edition.key", "<ProductKey>"):
+    if token in vm.read_text():
+        raise SystemExit("Forbidden product-key injection remains in WindowsVm.kt: " + token)
+assert "Regex(\"\"\"<ProductKey" in vm.read_text()
+assert "Always rebuild setup.iso" in service.read_text()
+assert "WindowsVm.prepareSetupDisc(this)" in service.read_text()
+assert "WindowsVm.Edition.SOURCE" in setup.read_text()
+print("PASS: no generic product key is injected.")
+print("PASS: stale ProductKey elements are scrubbed from persisted unattended XML.")
+print("PASS: setup.iso is rebuilt on every launch, including existing VM disks.")
+print("PASS: Windows activation/licensing files are untouched.")
