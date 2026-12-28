@@ -1,12 +1,5 @@
 package io.github.jherobred.pane
 
-sealed interface VmState {
-    data object Stopped : VmState
-    data object Starting : VmState
-    data class Running(val since: Long) : VmState
-    data class Failed(val log: String) : VmState
-}
-
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -21,6 +14,14 @@ import android.os.PowerManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import kotlin.concurrent.thread
+
+sealed interface VmState {
+    data object Stopped : VmState
+    data object Starting : VmState
+    data class Running(val since: Long) : VmState
+    data class Failed(val log: String) : VmState
+}
+
 
 /** Owns native Android QEMU directly. There is no Alpine or PRoot fallback. */
 class VmService : Service() {
@@ -150,3 +151,4 @@ class VmService : Service() {
             .build()
     }
 }
+
