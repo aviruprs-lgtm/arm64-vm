@@ -8,7 +8,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
 
-/** Native Android QEMU runtime. No Alpine rootfs, PRoot, Termux or nested Linux userspace. */
+/** Native Android QEMU runtime. No Linux userspace wrapper, PRoot or nested QEMU. */
 object Engine {
     sealed interface State {
         data object Missing : State
