@@ -14,7 +14,7 @@ object NativeQemu {
 
     // Native QEMU removes PRoot from the VM execution path on supported ARM64 devices.
     // It still uses TCG software translation; no KVM acceleration is implied.
-    private const val ENABLE_NATIVE_BACKEND = true
+    private const val ENABLE_NATIVE_BACKEND = false
 
     @Volatile private var executor: VMExecutor? = null
 
