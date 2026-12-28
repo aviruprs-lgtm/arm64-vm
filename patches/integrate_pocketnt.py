@@ -383,9 +383,13 @@ main = PANE / "app/src/main/java/io/github/jherobred/pane/MainActivity.kt"
 m = main.read_text()
 old_call = 'else -> HomeScreen(onSetup = { screen = "setup" }, onOpen = { screen = "machine" })'
 new_call = 'else -> HomeScreen(onSetup = { screen = "setup" }, onOpen = { screen = "machine" }, onNative = { startActivity(android.content.Intent(this, com.pocketnt.app.MainActivity::class.java)) })'
+builder_call = 'else -> HomeScreen(onSetup = { screen = "setup" }, onOpen = { screen = "machine" }, onBuilder = { screen = "builder" })'
+builder_native_call = 'else -> HomeScreen(onSetup = { screen = "setup" }, onOpen = { screen = "machine" }, onBuilder = { screen = "builder" }, onNative = { startActivity(android.content.Intent(this, com.pocketnt.app.MainActivity::class.java)) })'
 if old_call in m:
     m = m.replace(old_call, new_call, 1)
-elif new_call not in m:
+elif builder_call in m:
+    m = m.replace(builder_call, builder_native_call, 1)
+elif new_call not in m and builder_native_call not in m:
     raise SystemExit("MainActivity HomeScreen call insertion point missing")
 main.write_text(m)
 
