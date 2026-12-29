@@ -77,7 +77,7 @@ replacement = r'''    enum class GuestArch { ARM64, X64, X86 }
                 "-drive", "if=pflash,format=raw,file=$d/vars.fd",
                 "-device", "ramfb", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                 "-device", "nvme,drive=disk",
-                "-drive", "if=none,id=disk,format=qcow2,file=$d/disk.qcow2,cache=writeback,aio=threads",
+                "-drive", "if=none,id=disk,format=raw,file=$d/disk.raw,cache=writeback,aio=threads",
             )
             GuestArch.X64 -> mutableListOf(
                 "qemu-system-x86_64", "-name", "WinDroid x64",
@@ -87,7 +87,7 @@ replacement = r'''    enum class GuestArch { ARM64, X64, X86 }
                 "-drive", "if=pflash,format=raw,file=$d/vars.fd",
                 "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                 "-device", "virtio-vga",
-                "-drive", "if=none,id=disk,format=qcow2,file=$d/disk.qcow2,cache=writeback,aio=threads",
+                "-drive", "if=none,id=disk,format=raw,file=$d/disk.raw,cache=writeback,aio=threads",
                 "-device", "nvme,drive=disk",
             )
             GuestArch.X86 -> mutableListOf(
@@ -97,15 +97,18 @@ replacement = r'''    enum class GuestArch { ARM64, X64, X86 }
                 "-bios", Engine.firmware(ctx, "bios-256k.bin").absolutePath,
                 "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                 "-device", "virtio-vga",
-                "-drive", "if=none,id=disk,format=qcow2,file=$d/disk.qcow2,cache=writeback,aio=threads",
+                "-drive", "if=none,id=disk,format=raw,file=$d/disk.raw,cache=writeback,aio=threads",
                 "-device", "ide-hd,drive=disk",
             )
         }
         args += listOf("-rtc", "base=localtime", "-nic", "user,model=virtio-net-pci",
             "-vnc", "unix:$d/vnc.sock", "-qmp", "unix:$d/qmp.sock,server=on,wait=off",
             "-monitor", "none", "-serial", "none")
-        iso(ctx)?.let { args += listOf("-device", "usb-storage,drive=install",
-            "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=${it.path}") }
+        iso(ctx)?.let {
+            args += listOf("-device", "usb-storage,drive=install",
+                "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=${it.path}")
+            if (!isInstalled(ctx)) args += listOf("-boot", "order=d")
+        }
         if (File(d, "setup.iso").exists() && arch == GuestArch.ARM64) {
             args += listOf("-device", "usb-storage,drive=setup",
                 "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=$d/setup.iso")
