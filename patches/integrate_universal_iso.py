@@ -59,7 +59,7 @@ replacement = r'''    enum class GuestArch { ARM64, X64, X86 }
                 "qemu-system-aarch64", "-name", "WinDroid ARM64",
                 "-M", "virt,gic-version=3", "-accel", "tcg,thread=multi,tb-size=$tb",
                 "-cpu", "max,pauth-impdef=on", "-smp", "${s.cpus}", "-m", "${s.ramMb}M",
-                "-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/qemu/edk2-aarch64-code.fd",
+                "-drive", "if=pflash,format=raw,readonly=on,file=${Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath}",
                 "-drive", "if=pflash,format=raw,file=$d/vars.fd",
                 "-device", "ramfb", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                 "-device", "nvme,drive=disk",
