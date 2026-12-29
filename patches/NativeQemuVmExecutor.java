@@ -1,94 +1,48 @@
 package com.max2idea.android.qube.jni;
 
-import android.content.ContentResolver;
 import android.content.Context;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 
-/**
- * Minimal JNI ABI shim for the QubeVM Android QEMU bridge.
- * SAF descriptors are detached so the native side owns them until close_fd().
- */
+/** JNI ABI shim. QEMU system libraries are selected and loaded by the native bridge. */
 public final class VMExecutor {
     private final Context context;
-
     static {
-        // Load dependencies before the JNI bridge and QEMU shared object.
         System.loadLibrary("compat-qube");
         System.loadLibrary("compat-musl");
         System.loadLibrary("glib-2.0");
         System.loadLibrary("pixman-1");
-        try {
-            System.loadLibrary("epoxy");
-            System.loadLibrary("virglrenderer");
-        } catch (UnsatisfiedLinkError optionalGpuUnavailable) {
-            // CPU/VNC mode remains usable without the optional VirGL stack.
-        }
+        try { System.loadLibrary("epoxy"); System.loadLibrary("virglrenderer"); }
+        catch (UnsatisfiedLinkError optionalGpuUnavailable) { }
         System.loadLibrary("qube");
-        System.loadLibrary("qemu-system-aarch64");
     }
-
-    public VMExecutor(Context context) {
-        this.context = context.getApplicationContext();
-    }
-
-    public native String start(
-            String storageDir,
-            String baseDir,
-            String libraryFilename,
-            String libraryPath,
-            Object[] args
-    );
-
+    public VMExecutor(Context context) { this.context = context.getApplicationContext(); }
+    public native String start(String storageDir, String baseDir, String libraryFilename,
+                               String libraryPath, Object[] args);
     public native String stop(int restart);
-
     public native void nativeRefreshScreen(int value);
 
-    // Exact method names/signatures consumed by QubeVM's native filesystem bridge.
     public int get_fd(String path) {
         if (path == null || path.isEmpty()) return -1;
         ParcelFileDescriptor pfd = null;
         try {
             if (path.startsWith("/content//") || path.startsWith("content://")) {
-                String uriText = path.startsWith("/content//")
-                        ? path.replace("/content//", "content://").replace("^^^", "%")
-                        : path;
-                Uri uri = Uri.parse(uriText);
-                String mode = path.toLowerCase(java.util.Locale.ROOT).endsWith(".iso") ? "r" : "rw";
-                pfd = context.getContentResolver().openFileDescriptor(uri, mode);
+                String u = path.startsWith("/content//")
+                        ? path.replace("/content//", "content://").replace("^^^", "%") : path;
+                pfd = context.getContentResolver().openFileDescriptor(Uri.parse(u), "r");
             } else {
-                File file = new File(path);
-                boolean readOnly = path.toLowerCase(java.util.Locale.ROOT).endsWith(".iso");
-                if (!readOnly && !file.exists()) {
-                    File parent = file.getParentFile();
-                    if (parent != null && !parent.exists() && !parent.mkdirs()) return -1;
-                    if (!file.createNewFile()) return -1;
-                }
-                int mode = readOnly
-                        ? ParcelFileDescriptor.MODE_READ_ONLY
-                        : ParcelFileDescriptor.MODE_READ_WRITE;
-                pfd = ParcelFileDescriptor.open(file, mode);
+                File f = new File(path);
+                if (!f.isFile()) return -1;
+                pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
             }
-            // Transfer descriptor ownership to native QEMU; close_fd() adopts and closes it.
             return pfd.detachFd();
-        } catch (Exception e) {
-            return -1;
-        } finally {
-            if (pfd != null) {
-                try { pfd.close(); } catch (IOException ignored) {}
-            }
-        }
+        } catch (Exception e) { return -1; }
+        finally { if (pfd != null) try { pfd.close(); } catch (IOException ignored) {} }
     }
-
     public int close_fd(int fd) {
-        try {
-            ParcelFileDescriptor.adoptFd(fd).close();
-            return 0;
-        } catch (IOException | IllegalArgumentException e) {
-            return -1;
-        }
+        try { ParcelFileDescriptor.adoptFd(fd).close(); return 0; }
+        catch (IOException | IllegalArgumentException e) { return -1; }
     }
 }
