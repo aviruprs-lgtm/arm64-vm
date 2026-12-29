@@ -111,6 +111,12 @@ jobs:
           p = Path("app/src/main/java/io/github/jherobred/pane/Setup.kt")
           p.write_text(p.read_text().replace('Pane runs Windows inside QEMU', 'WinDroid 11 runs Windows inside the native QEMU engine'))
           PY
+      - name: Install x86 UEFI firmware
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ovmf
+          cp /usr/share/OVMF/OVMF_CODE_4M.fd native-src/qubevm/src/main/assets/roms/
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd native-src/qubevm/src/main/assets/roms/
       - name: Integrate universal x86 and ARM ISO boot
         working-directory: pane-source
         run: python3 ../repo-source/patches/integrate_universal_iso.py . ../native-src
@@ -122,7 +128,9 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
-          unzip -l "$APK" | grep -E 'lib/arm64-v8a/lib(qube|qemu-system-aarch64|compat-qube)\.so'
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/lib(qube|qemu-system-aarch64|qemu-system-x86_64|compat-qube)\.so'
+          unzip -l "$APK" | grep -F 'assets/native-roms/OVMF_CODE_4M.fd'
+          unzip -l "$APK" | grep -F 'assets/native-roms/bios-256k.bin'
       - uses: actions/upload-artifact@v4
         with:
           name: WinDroid-Universal-ISO-APK
