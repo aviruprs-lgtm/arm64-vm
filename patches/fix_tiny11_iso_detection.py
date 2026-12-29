@@ -12,11 +12,11 @@ old = '''            require(arm) {
                 else "No valid ARM64 UEFI bootloader (EFI/BOOT/BOOTAA64.EFI) was found."
             }
             return Report("ARM64", setup, bootWim, install, arm, x64)'''
-new = '''            require(arm || x64) {
-                "No supported Windows UEFI bootloader was found (expected BOOTAA64.EFI or BOOTX64.EFI)."
+new = '''            require(arm || x64 || x86) {
+                "No supported Windows UEFI bootloader was found (expected BOOTAA64.EFI, BOOTX64.EFI, or BOOTIA32.EFI)."
             }
-            val architecture = if (arm) "ARM64" else "X64"
-            return Report(architecture, setup, bootWim, install, arm, x64)'''
+            val architecture = when { arm -> "ARM64"; x64 -> "X64"; else -> "X86" }
+            return Report(architecture, setup, bootWim, install, arm, x64, x86)'''
 if old not in inspector:
     raise SystemExit("WindowsIsoInspector architecture gate did not match; refusing a partial patch")
 inspector = inspector.replace(old, new, 1)
@@ -82,6 +82,7 @@ new = '''    fun guestArch(ctx: Context): GuestArch {
         val selected = iso(ctx) ?: return GuestArch.ARM64
         return when (runCatching { WindowsIsoInspector.inspect(selected).architecture }.getOrNull()) {
             "X64" -> GuestArch.X64
+            "X86" -> GuestArch.X86
             "ARM64" -> GuestArch.ARM64
             else -> GuestArch.ARM64
         }
@@ -90,7 +91,7 @@ if old not in s:
     raise SystemExit("WindowsVm guestArch block did not match; refusing a partial patch")
 s = s.replace(old, new, 1)
 old_call = 'unattend(edition, user, password, language(iso.name))'
-new_call = 'unattend(edition, user, password, language(iso.name), if (runCatching { WindowsIsoInspector.inspect(iso).architecture }.getOrNull() == "X64") "amd64" else "arm64")'
+new_call = 'unattend(edition, user, password, language(iso.name), when (runCatching { WindowsIsoInspector.inspect(iso).architecture }.getOrNull()) { "X64" -> "amd64"; "X86" -> "x86"; else -> "arm64" })'
 if old_call not in s:
     raise SystemExit("Windows unattended call did not match; refusing a partial patch")
 s = s.replace(old_call, new_call, 1)
