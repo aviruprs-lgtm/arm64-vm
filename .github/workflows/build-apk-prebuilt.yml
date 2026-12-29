@@ -120,6 +120,9 @@ jobs:
       - name: Integrate universal x86 and ARM ISO boot
         working-directory: pane-source
         run: python3 ../repo-source/patches/integrate_universal_iso.py . ../native-src
+      - name: Fix Tiny11 x64 ISO recognition and architecture selection
+        working-directory: pane-source
+        run: python3 ../repo-source/patches/fix_tiny11_iso_detection.py ../repo-source .
       - name: Build and verify APK
         working-directory: pane-source
         run: |
