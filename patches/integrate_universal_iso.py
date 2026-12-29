@@ -55,10 +55,10 @@ replacement = r'''    enum class GuestArch { ARM64, X64, X86 }
 
     fun guestArch(ctx: Context): GuestArch {
         val n = iso(ctx)?.name?.lowercase().orEmpty()
-        return when {
-            listOf("arm64", "aarch64", "arm_64").any(n::contains) -> GuestArch.ARM64
-            listOf("x86_64", "amd64", "x64", "_64", "64bit").any(n::contains) -> GuestArch.X64
-            listOf("i386", "i486", "i586", "i686", "x86", "32bit").any(n::contains) -> GuestArch.X86
+        val selected = iso(ctx) ?: return GuestArch.ARM64
+        return when (runCatching { WindowsIsoInspector.inspect(selected).architecture }.getOrNull()) {
+            "X64" -> GuestArch.X64
+            "X86" -> GuestArch.X86
             else -> GuestArch.ARM64
         }
     }
