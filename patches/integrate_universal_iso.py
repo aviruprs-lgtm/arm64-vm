@@ -45,7 +45,7 @@ s = s.replace('''        val dir = dir(ctx)
         Engine.deleteTree(dir)
         prefs(ctx).edit().putString("iso", iso.canonicalPath).putBoolean("installed", false).apply()
         File(dir, "setup").mkdirs()''')
-s = s.replace('''        resetFirmware(ctx)
+s = s.replace('''        Engine.firmware(ctx, "QUBE_ARM_VARS.fd").copyTo(File(dir, "vars.fd"), overwrite = true)
         java.io.RandomAccessFile''',
 '''        resetFirmware(ctx)
         java.io.RandomAccessFile''')
@@ -72,8 +72,8 @@ replacement = r'''    enum class GuestArch { ARM64, X64, X86 }
             GuestArch.ARM64 -> mutableListOf(
                 "qemu-system-aarch64", "-name", "WinDroid ARM64",
                 "-M", "virt,gic-version=3", "-accel", "tcg,thread=multi,tb-size=$tb",
-                "-cpu", "max,pauth-impdef=on", "-smp", "\${s.cpus}", "-m", "\${s.ramMb}M",
-                "-drive", "if=pflash,format=raw,readonly=on,file=\${Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath}",
+                "-cpu", "max,pauth-impdef=on", "-smp", "${s.cpus}", "-m", "${s.ramMb}M",
+                "-drive", "if=pflash,format=raw,readonly=on,file=${Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath}",
                 "-drive", "if=pflash,format=raw,file=$d/vars.fd",
                 "-device", "ramfb", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                 "-device", "nvme,drive=disk",
@@ -82,8 +82,8 @@ replacement = r'''    enum class GuestArch { ARM64, X64, X86 }
             GuestArch.X64 -> mutableListOf(
                 "qemu-system-x86_64", "-name", "WinDroid x64",
                 "-M", "q35", "-accel", "tcg,thread=multi,tb-size=$tb",
-                "-cpu", "qemu64", "-smp", "\${s.cpus.coerceAtMost(4)}", "-m", "\${s.ramMb}M",
-                "-drive", "if=pflash,format=raw,readonly=on,file=\${Engine.firmware(ctx, "OVMF_CODE_4M.fd").absolutePath}",
+                "-cpu", "qemu64", "-smp", "${s.cpus.coerceAtMost(4)}", "-m", "${s.ramMb}M",
+                "-drive", "if=pflash,format=raw,readonly=on,file=${Engine.firmware(ctx, "OVMF_CODE_4M.fd").absolutePath}",
                 "-drive", "if=pflash,format=raw,file=$d/vars.fd",
                 "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                 "-device", "virtio-vga",
@@ -93,7 +93,7 @@ replacement = r'''    enum class GuestArch { ARM64, X64, X86 }
             GuestArch.X86 -> mutableListOf(
                 "qemu-system-x86_64", "-name", "WinDroid x86",
                 "-M", "pc", "-accel", "tcg,thread=multi,tb-size=$tb",
-                "-cpu", "qemu32", "-smp", "\${s.cpus.coerceAtMost(2)}", "-m", "\${s.ramMb}M",
+                "-cpu", "qemu32", "-smp", "${s.cpus.coerceAtMost(2)}", "-m", "${s.ramMb}M",
                 "-bios", Engine.firmware(ctx, "bios-256k.bin").absolutePath,
                 "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                 "-device", "virtio-vga",
@@ -105,7 +105,7 @@ replacement = r'''    enum class GuestArch { ARM64, X64, X86 }
             "-vnc", "unix:$d/vnc.sock", "-qmp", "unix:$d/qmp.sock,server=on,wait=off",
             "-monitor", "none", "-serial", "none")
         iso(ctx)?.let { args += listOf("-device", "usb-storage,drive=install",
-            "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=\${it.path}") }
+            "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=${it.path}") }
         if (File(d, "setup.iso").exists() && arch == GuestArch.ARM64) {
             args += listOf("-device", "usb-storage,drive=setup",
                 "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=$d/setup.iso")
