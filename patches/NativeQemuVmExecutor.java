@@ -31,11 +31,14 @@ public final class VMExecutor {
             if (path.startsWith("/content//") || path.startsWith("content://")) {
                 String u = path.startsWith("/content//")
                         ? path.replace("/content//", "content://").replace("^^^", "%") : path;
-                pfd = context.getContentResolver().openFileDescriptor(Uri.parse(u), "r");
+                boolean ro = path.toLowerCase(java.util.Locale.ROOT).endsWith(".iso");
+                pfd = context.getContentResolver().openFileDescriptor(Uri.parse(u), ro ? "r" : "rw");
             } else {
                 File f = new File(path);
                 if (!f.isFile()) return -1;
-                pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+                boolean ro = path.toLowerCase(java.util.Locale.ROOT).endsWith(".iso");
+                int mode = ro ? ParcelFileDescriptor.MODE_READ_ONLY : ParcelFileDescriptor.MODE_READ_WRITE;
+                pfd = ParcelFileDescriptor.open(f, mode);
             }
             return pfd.detachFd();
         } catch (Exception e) { return -1; }
