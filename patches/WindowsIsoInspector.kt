@@ -19,7 +19,8 @@ object WindowsIsoInspector {
         val hasBootWim: Boolean,
         val installImage: String,
         val hasArm64Bootloader: Boolean,
-        val hasX64Bootloader: Boolean
+        val hasX64Bootloader: Boolean,
+        val hasX86Bootloader: Boolean
     ) {
         fun summary(): String = buildString {
             append("Architecture: ").append(architecture)
@@ -28,6 +29,7 @@ object WindowsIsoInspector {
             append("\nInstall image: ").append(installImage)
             append("\nUEFI ARM64 loader: ").append(if (hasArm64Bootloader) "present" else "missing")
             if (hasX64Bootloader) append("\nUEFI x64 loader: present")
+            if (hasX86Bootloader) append("\nUEFI x86 loader: present")
         }
     }
 
@@ -90,17 +92,19 @@ object WindowsIsoInspector {
             }
             val armPath = "EFI/BOOT/BOOTAA64.EFI"
             val x64Path = "EFI/BOOT/BOOTX64.EFI"
+            val x86Path = "EFI/BOOT/BOOTIA32.EFI"
             val arm = files[armPath]?.let { isArm64Pe(iso, it) } == true
             val x64 = files[x64Path]?.let { isX64Pe(iso, it) } == true
+            val x86 = files[x86Path]?.let { isX86Pe(iso, it) } == true
 
             require(setup) { "This ISO has no root-level setup.exe; it does not look like Windows installation media." }
             require(bootWim) { "This ISO has no sources/boot.wim; Windows Setup media is incomplete or unsupported." }
             require(install.isNotEmpty()) { "This ISO has neither sources/install.wim nor sources/install.esd." }
-            require(arm) {
-                if (x64) "This is x64 Windows media, not ARM64. Select a Windows 11 ARM64 ISO."
-                else "No valid ARM64 UEFI bootloader (EFI/BOOT/BOOTAA64.EFI) was found."
+            require(arm || x64 || x86) {
+                "No supported Windows UEFI bootloader was found (expected BOOTAA64.EFI, BOOTX64.EFI, or BOOTIA32.EFI)."
             }
-            return Report("ARM64", setup, bootWim, install, arm, x64)
+            val architecture = when { arm -> "ARM64"; x64 -> "X64"; else -> "X86" }
+            return Report(architecture, setup, bootWim, install, arm, x64, x86)
         }
     }
 
@@ -148,6 +152,7 @@ object WindowsIsoInspector {
 
     private fun isArm64Pe(iso: RandomAccessFile, entry: Entry) = peMachine(iso, entry) == 0xAA64
     private fun isX64Pe(iso: RandomAccessFile, entry: Entry) = peMachine(iso, entry) == 0x8664
+    private fun isX86Pe(iso: RandomAccessFile, entry: Entry) = peMachine(iso, entry) == 0x014c
 
     private fun peMachine(iso: RandomAccessFile, entry: Entry): Int? {
         if (entry.size < 256) return null
