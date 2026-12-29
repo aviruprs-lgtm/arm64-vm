@@ -45,7 +45,7 @@ s = s.replace('''        val dir = dir(ctx)
         Engine.deleteTree(dir)
         prefs(ctx).edit().putString("iso", iso.canonicalPath).putBoolean("installed", false).apply()
         File(dir, "setup").mkdirs()''')
-s = s.replace('''        Engine.firmware(ctx, "QUBE_ARM_VARS.fd").copyTo(File(dir, "vars.fd"))
+s = s.replace('''        resetFirmware(ctx)
         java.io.RandomAccessFile''',
 '''        resetFirmware(ctx)
         java.io.RandomAccessFile''')
