@@ -37,10 +37,11 @@ old = '''            val arm = f.name.contains("arm64", true) || f.name.contains
                 }
                 if (arm) Text("Use", color = Pane.Accent, fontWeight = FontWeight.SemiBold)
             }'''
-new = '''            val detected = remember(f, f.length(), f.lastModified()) {
-                runCatching { WindowsIsoInspector.inspect(f).architecture }.getOrNull()
-            }
-            val supported = detected != null
+new = '''            // Do not reject an ISO in the picker based on an incomplete filesystem
+            // inspector. Windows media may use UDF, ISO9660, or a hybrid layout.
+            // QEMU/UEFI is the authoritative boot-time compatibility test.
+            val supported = f.isFile && f.extension.equals("iso", ignoreCase = true)
+            val detected = if (supported) "ISO image · boot validation pending" else null
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp).pressable(supported) { onPick(f) }.glass(RoundedCornerShape(20.dp)).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
