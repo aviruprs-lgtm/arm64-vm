@@ -109,6 +109,12 @@ jobs:
           # QubeVM native runtime requires Android 11/API 30; the APK itself retains minSdk 26 and falls back on older systems.
           sed -i 's/^NDK_PLATFORM_API=.*/NDK_PLATFORM_API=30/' android-config/android-qube-config.mak
 
+      - name: Repair QubeVM JNI startup-state handling
+        run: |
+          set -euo pipefail
+          python3 patches/fix_native_jni_started_flag.py native-src/qubevm/src/main/jni/qube/vm-executor-jni.c
+          grep -n -B2 -A2 'started = 1' native-src/qubevm/src/main/jni/qube/vm-executor-jni.c
+
       - name: Build native ARM64 QEMU libraries (no KVM)
         working-directory: native-src/qubevm/src/main/jni
         env:
