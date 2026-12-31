@@ -1,35 +1,30 @@
 #!/usr/bin/env python3
-"""Repair QubeVM JNI startup state after a failed QEMU dlopen/symbol lookup."""
+"""Move QubeVM's started flag past all dlopen/dlsym failure exits."""
 from pathlib import Path
+import re
 import sys
 
-p = Path(sys.argv[1])
+root = Path(sys.argv[1])
+if root.is_file():
+    candidates = [root]
+else:
+    candidates = [p for p in root.rglob("vm-executor-jni.c")
+                  if "static int started" in p.read_text(errors="ignore")]
+if len(candidates) != 1:
+    raise SystemExit(f"Expected one JNI executor source, found {len(candidates)}")
+p = candidates[0]
 s = p.read_text()
-old = '    printf("Starting VM");\n    started = 1;\n'
-if s.count(old) != 1:
-    raise SystemExit(f"Expected one premature started flag, found {s.count(old)}")
-s = s.replace(old, '    printf("Starting VM");\n', 1)
-
-old_fallback = '''        qemu_main(argc, argv, NULL);
-    } else { // new versions of qemu
-'''
-new_fallback = '''        started = 1;
-        qemu_main(argc, argv, NULL);
-    } else { // new versions of qemu
-'''
-if s.count(old_fallback) != 1:
-    raise SystemExit(f"Expected one legacy QEMU entry point, found {s.count(old_fallback)}")
-s = s.replace(old_fallback, new_fallback, 1)
-
-old_current = '''        qemu_main(argc, argv, NULL);
-        qemu_main_loop();
-'''
-new_current = '''        started = 1;
-        qemu_main(argc, argv, NULL);
-        qemu_main_loop();
-'''
-if s.count(old_current) != 1:
-    raise SystemExit(f"Expected one current QEMU entry point, found {s.count(old_current)}")
-s = s.replace(old_current, new_current, 1)
+pattern = r'(printf\s*\(\s*"Starting VM"\s*\)\s*;\s*)started\s*=\s*1\s*;'
+s2, n = re.subn(pattern, r'\1', s, count=1)
+if n != 1:
+    raise SystemExit("Premature started flag not found after Starting VM")
+s = s2
+# Set the state only after dlopen and all required symbols have resolved.
+needle = '        qemu_main(argc, argv, NULL);'
+positions = [m.start() for m in re.finditer(re.escape(needle), s)]
+if len(positions) != 2:
+    raise SystemExit(f"Expected two QEMU entry-point calls, found {len(positions)}")
+# Insert immediately before the first entry point and keep it set for the active VM.
+s = s[:positions[0]] + '        started = 1;\n' + s[positions[0]:]
 p.write_text(s)
-print("JNI startup flag now becomes active only after QEMU library and entry points load.")
+print(f"Repaired JNI startup state in {p}")
