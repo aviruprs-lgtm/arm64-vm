@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Move QubeVM's started flag past all dlopen/dlsym failure exits."""
+"""Set QubeVM's started flag only after dlopen and QEMU symbol resolution succeed."""
 from pathlib import Path
 import re
 import sys
@@ -15,16 +15,13 @@ if len(candidates) != 1:
 p = candidates[0]
 s = p.read_text()
 pattern = r'(printf\s*\(\s*"Starting VM"\s*\)\s*;\s*)started\s*=\s*1\s*;'
-s2, n = re.subn(pattern, r'\1', s, count=1)
+s, n = re.subn(pattern, r'\1', s, count=1)
 if n != 1:
     raise SystemExit("Premature started flag not found after Starting VM")
-s = s2
-# Set the state only after dlopen and all required symbols have resolved.
 needle = '        qemu_main(argc, argv, NULL);'
-positions = [m.start() for m in re.finditer(re.escape(needle), s)]
-if len(positions) != 2:
-    raise SystemExit(f"Expected two QEMU entry-point calls, found {len(positions)}")
-# Insert immediately before the first entry point and keep it set for the active VM.
-s = s[:positions[0]] + '        started = 1;\n' + s[positions[0]:]
+count = s.count(needle)
+if count != 2:
+    raise SystemExit(f"Expected two QEMU entry-point calls, found {count}")
+s = s.replace(needle, '        started = 1;\n' + needle)
 p.write_text(s)
-print(f"Repaired JNI startup state in {p}")
+print(f"Repaired both JNI QEMU entry paths in {p}")
