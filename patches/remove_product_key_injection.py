@@ -38,11 +38,11 @@ if "edition.key" in s or "<ProductKey>" in s:
     raise SystemExit("Unexpected ProductKey XML remains in WindowsVm.kt")
 
 # Also scrub setup XML left on an existing VM disk by earlier app versions.
-            .replace("\$WinPEDriver\$", "Drivers")
+old_xml_line = '        xml.writeText(xml.readText().replace("\$WinPEDriver\$", "Drivers"))'
 new_xml_line = r'''        val cleanXml = xml.readText()
             .replace(Regex("""<ProductKey\b[^>]*>.*?</ProductKey>""", setOf(RegexOption.DOT_MATCHES_ALL)), "")
             .replace(Regex("""<ProductKey\b[^>]*/>"""), "")
-            .replace("\\$WinPEDriver\\$", "Drivers")
+            .replace("\$WinPEDriver\$", "Drivers")
         xml.writeText(cleanXml)'''
 if old_xml_line in s:
     s = s.replace(old_xml_line, new_xml_line, 1)
