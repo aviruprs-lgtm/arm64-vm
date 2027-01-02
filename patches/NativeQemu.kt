@@ -10,7 +10,6 @@ import java.io.File
  * The engine is launched directly by Android; no Alpine or PRoot runtime is involved.
  */
 object NativeQemu {
-    private const val QEMU_LIBRARY = "libqemu-system-aarch64.so"
 
     // Native QEMU is enabled for the experimental ARM64 execution path.
     // It bypasses PRoot for VM execution but still uses TCG software translation; KVM is disabled.
@@ -28,7 +27,8 @@ object NativeQemu {
         if (!File(dir, "libqube.so").isFile ||
             !File(dir, "libcompat-qube.so").isFile ||
             !File(dir, "libcompat-musl.so").isFile ||
-            !File(dir, QEMU_LIBRARY).isFile) return false
+            !File(dir, "libqemu-system-aarch64.so").isFile ||
+            !File(dir, "libqemu-system-x86_64.so").isFile) return false
         // Verify the JNI bridge and its dynamic dependencies before selecting this backend.
         return runCatching { bridge(ctx); true }.getOrDefault(false)
     }
@@ -45,7 +45,12 @@ object NativeQemu {
     fun run(ctx: Context, args: List<String>): String {
         require(isAvailable(ctx)) { "Native ARM64 QEMU libraries are not installed." }
         require(args.isNotEmpty()) { "QEMU argument list is empty." }
-        val libraryPath = File(ctx.applicationInfo.nativeLibraryDir, QEMU_LIBRARY).absolutePath
+        val qemuLibrary = when (args.firstOrNull()) {
+            "qemu-system-aarch64" -> "libqemu-system-aarch64.so"
+            "qemu-system-x86_64", "qemu-system-i386" -> "libqemu-system-x86_64.so"
+            else -> throw IllegalArgumentException("Unsupported QEMU guest target: ${args.firstOrNull()}")
+        }
+        val libraryPath = File(ctx.applicationInfo.nativeLibraryDir, qemuLibrary).absolutePath
         val logDir = File(ctx.filesDir, "native-qemu").apply { mkdirs() }
         val logFile = File(logDir, "qemu.log")
         // Capture QEMU guest errors/unimplemented operations independently of Android logcat.
@@ -55,7 +60,7 @@ object NativeQemu {
         return bridge(ctx).start(
             ctx.filesDir.absolutePath,
             ctx.filesDir.absolutePath,
-            QEMU_LIBRARY,
+            qemuLibrary,
             libraryPath,
             nativeArgs.toTypedArray()
         )
