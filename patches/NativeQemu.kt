@@ -6,12 +6,12 @@ import com.max2idea.android.qube.jni.VMExecutor
 import java.io.File
 
 /**
- * Experimental native QEMU backend. QEMU runs on a worker thread through the QubeVM JNI bridge.
+ * Native QEMU backend. The ARM64 Android host selects ARM64 or x86_64 guest QEMU through the JNI bridge.
  * The engine is launched directly by Android; no Alpine or PRoot runtime is involved.
  */
 object NativeQemu {
 
-    // Native QEMU is enabled for the experimental ARM64 execution path.
+    // QEMU runs directly on Android; x86 and x64 guests use the x86_64 TCG target.
     // It bypasses PRoot for VM execution but still uses TCG software translation; KVM is disabled.
     private const val ENABLE_NATIVE_BACKEND = true
 
@@ -43,7 +43,7 @@ object NativeQemu {
      * [args] must include qemu's argv[0] as its first element.
      */
     fun run(ctx: Context, args: List<String>): String {
-        require(isAvailable(ctx)) { "Native ARM64 QEMU libraries are not installed." }
+        require(isAvailable(ctx)) { "Native ARM64/x86_64 QEMU libraries are not installed." }
         require(args.isNotEmpty()) { "QEMU argument list is empty." }
         val qemuLibrary = when (args.firstOrNull()) {
             "qemu-system-aarch64" -> "libqemu-system-aarch64.so"
