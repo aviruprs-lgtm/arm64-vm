@@ -1,0 +1,57 @@
+name: Build WinDroid Test Lab VM
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "test-lab/**"
+      - ".github/workflows/build-windroid-test-lab.yml"
+    branches: [windroid-test-lab]
+permissions:
+  contents: read
+  actions: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install image tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-utils libguestfs-tools
+          sudo usermod -aG kvm "$USER" || true
+      - name: Download Ubuntu cloud base
+        run: |
+          curl -fL --retry 3 https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img -o /tmp/windroid-test-lab.qcow2
+          qemu-img info /tmp/windroid-test-lab.qcow2
+      - name: Provision test tools and scripts
+        run: |
+          mkdir -p /tmp/lab
+          cp test-lab/run-smoke-tests.sh /tmp/lab/
+          chmod +x /tmp/lab/run-smoke-tests.sh
+          sudo virt-customize -a /tmp/windroid-test-lab.qcow2 \
+            --run-command 'apt-get update' \
+            --run-command 'DEBIAN_FRONTEND=noninteractive apt-get install -y qemu-system-x86 qemu-system-arm qemu-utils ovmf seabios genisoimage xorriso python3 python3-pip git unzip file adb' \
+            --upload /tmp/lab/run-smoke-tests.sh:/usr/local/bin/windroid-smoke-tests \
+            --run-command 'chmod 0755 /usr/local/bin/windroid-smoke-tests' \
+            --run-command 'useradd -m -s /bin/bash windroid || true' \
+            --run-command 'echo "windroid:windroid-lab" | chpasswd' \
+            --run-command 'usermod -aG sudo,kvm windroid' \
+            --run-command 'echo "windroid ALL=(ALL) NOPASSWD:ALL" >/etc/sudoers.d/windroid' \
+            --run-command 'chmod 0440 /etc/sudoers.d/windroid' \
+            --run-command 'mkdir -p /opt/windroid-test-lab/{images,logs,results}' \
+            --run-command 'chown -R windroid:windroid /opt/windroid-test-lab'
+          qemu-img resize /tmp/windroid-test-lab.qcow2 24G
+          qemu-img check /tmp/windroid-test-lab.qcow2
+      - name: Package VM and usage guide
+        run: |
+          mkdir -p dist
+          cp /tmp/windroid-test-lab.qcow2 dist/
+          cp test-lab/README.md dist/README.txt
+          cd dist && sha256sum windroid-test-lab.qcow2 > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windroid-test-lab-vm
+          path: dist/
+          compression-level: 0
+          retention-days: 14
