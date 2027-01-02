@@ -229,6 +229,23 @@ ss = ss.replace(
 ss = ss.replace('"Download engine"', '"Prepare native engine"')
 ss = ss.replace('"Engine ready"', '"Native QEMU ready"')
 ss = ss.replace('"Engine"', '"Native QEMU"')
+# Do not filter ISO choices by filename. x64/x86 guests are supported through
+# native Android-hosted QEMU TCG; architecture is inspected from the ISO itself.
+ss = ss.replace(
+    'val arm = f.name.contains("arm64", true) || f.name.contains("aarch64", true)',
+    'val arm = true // all Windows guest architectures are supported')
+ss = ss.replace('pressable(arm) { onPick(f) }', 'pressable { onPick(f) }')
+ss = ss.replace('if (arm) Pane.Accent else Pane.Faint', 'Pane.Accent')
+ss = ss.replace('if (arm) Pane.Ink else Pane.Faint', 'Pane.Ink')
+ss = ss.replace('if (arm) "" else " · x64 ISOs can\'t run here, get the Arm64 one"',
+                '" · architecture detected from ISO contents"')
+ss = ss.replace('if (arm) Text("Use", color = Pane.Accent, fontWeight = FontWeight.SemiBold)',
+                'Text("Use", color = Pane.Accent, fontWeight = FontWeight.SemiBold)')
+ss = ss.replace('"Get Windows 11 from Microsoft"',
+                '"Choose a Windows ISO"')
+ss = ss.replace(
+    '"Download the official Windows 11 Arm64 ISO (about 6 GB) in your browser and keep it in Downloads. " +\n            "Pick any language; English keeps setup fully automatic."',
+    '"Choose an ARM64, x64 or x86 Windows ISO from Downloads. The installer detects architecture from the image contents, not its filename."')
 setup.write_text(ss)
 
 # Add a Linux ARM64 guest screen using the same native QEMU process.
