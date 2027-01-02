@@ -87,6 +87,74 @@ w = replace_once(w,
     'if (File(d, "setup.iso").exists()) {\n            args += listOf("-device", "usb-storage,drive=setup", "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=$d/setup.iso")\n        }',
     'if (File(d, "setup/autounattend.xml").isFile) {\n            args += listOf("-device", "usb-storage,drive=setup", "-drive", "if=none,id=setup,format=raw,file=fat:rw:$d/setup")\n        }',
     "Windows setup FAT drive")
+
+# Select the matching guest architecture, QEMU target and firmware from the inspected ISO.
+w = w.replace(
+    '        val dir = dir(ctx)\n        Engine.deleteTree(dir)',
+    '        val dir = dir(ctx)\n        val architecture = WindowsIsoInspector.inspect(iso).architecture\n        Engine.deleteTree(dir)', 1)
+w = w.replace('unattend(edition, user, password, language(iso.name))',
+              'unattend(edition, user, password, language(iso.name), architecture)', 1)
+w = w.replace(
+    'prefs(ctx).edit().putString("iso", iso.canonicalPath).putBoolean("installed", false).apply()',
+    'prefs(ctx).edit().putString("iso", iso.canonicalPath).putString("architecture", architecture).putBoolean("installed", false).apply()', 1)
+w = w.replace(
+    'Engine.firmware(ctx, "QUBE_ARM_VARS.fd").copyTo(File(dir(ctx), "vars.fd"), overwrite = true)',
+    'val arch = prefs(ctx).getString("architecture", "ARM64")\n        if (arch == "X64") Engine.firmware(ctx, "QUBE_X64_VARS.fd").copyTo(File(dir(ctx), "vars.fd"), overwrite = true)\n        else if (arch == "ARM64") Engine.firmware(ctx, "QUBE_ARM_VARS.fd").copyTo(File(dir(ctx), "vars.fd"), overwrite = true)', 1)
+w = w.replace(
+    'Engine.firmware(ctx, "QUBE_ARM_VARS.fd").copyTo(File(dir, "vars.fd"), overwrite = true)\n        java.io.RandomAccessFile',
+    'if (architecture == "X64") Engine.firmware(ctx, "QUBE_X64_VARS.fd").copyTo(File(dir, "vars.fd"), overwrite = true)\n        else if (architecture == "ARM64") Engine.firmware(ctx, "QUBE_ARM_VARS.fd").copyTo(File(dir, "vars.fd"), overwrite = true)\n        java.io.RandomAccessFile', 1)
+w = w.replace(
+    'private fun unattend(edition: Edition, user: String, password: String, lang: String?): String {',
+    'private fun unattend(edition: Edition, user: String, password: String, lang: String?, architecture: String): String {', 1)
+w = w.replace(
+    'val c = """processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS""""',
+    'val setupArch = when (architecture) { "ARM64" -> "arm64"; "X64" -> "amd64"; "X86" -> "x86"; else -> error("Unsupported architecture: $architecture") }\n        val c = """processorArchitecture="$setupArch" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS""""', 1)
+qa = w.find("    fun qemuArgs(ctx: Context): List<String> {")
+qe = w.find("    /** Windows display language", qa)
+if qa < 0 or qe < 0:
+    raise SystemExit("Could not locate WindowsVm.qemuArgs block")
+qemu = '''    fun qemuArgs(ctx: Context): List<String> {
+        val s = settings(ctx)
+        val d = dir(ctx).path
+        val architecture = prefs(ctx).getString("architecture", "ARM64") ?: "ARM64"
+        val arm = architecture == "ARM64"
+        val qemu = if (arm) "qemu-system-aarch64" else "qemu-system-x86_64"
+        val args = mutableListOf(
+            qemu, "-name", "WinDroid Windows $architecture",
+            "-M", if (arm) "virt,gic-version=3" else "pc",
+            "-accel", "tcg,thread=multi,tb-size=256",
+            "-cpu", if (arm) "max,pauth-impdef=on" else "max",
+            "-smp", "\${s.cpus}", "-m", "\${s.ramMb}M",
+        )
+        when (architecture) {
+            "ARM64" -> args += listOf(
+                "-drive", "if=pflash,format=raw,readonly=on,file=\${Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath}",
+                "-drive", "if=pflash,format=raw,file=$d/vars.fd", "-device", "ramfb"
+            )
+            "X64" -> args += listOf(
+                "-drive", "if=pflash,format=raw,readonly=on,file=\${Engine.firmware(ctx, "QUBE_X64_CODE.fd").absolutePath}",
+                "-drive", "if=pflash,format=raw,file=$d/vars.fd", "-vga", "std"
+            )
+            "X86" -> args += listOf("-bios", Engine.firmware(ctx, "QUBE_X86_BIOS.bin").absolutePath, "-vga", "std")
+            else -> throw IllegalArgumentException("Unsupported Windows guest architecture: $architecture")
+        }
+        args += listOf(
+            "-rtc", "base=localtime", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
+            "-audiodev", "none,id=snd", "-device", "usb-audio,audiodev=snd",
+            "-device", "nvme,drive=disk,serial=windroid0",
+            "-drive", "if=none,id=disk,format=raw,file=$d/disk.raw,cache=writeback,aio=threads",
+            "-nic", "user,model=virtio-net-pci",
+            "-vnc", "unix:$d/vnc.sock,audiodev=snd", "-qmp", "unix:$d/qmp.sock,server=on,wait=off",
+            "-monitor", "none", "-serial", "none"
+        )
+        iso(ctx)?.let { args += listOf("-device", "usb-storage,drive=install", "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=\${it.path}") }
+        if (File(d, "setup/autounattend.xml").isFile) args += listOf("-device", "usb-storage,drive=setup", "-drive", "if=none,id=setup,format=raw,file=fat:rw:$d/setup")
+        return args
+    }
+
+'''
+w = w[:qa] + qemu + w[qe:]
+vm_path.write_text(w)
 vm_path.write_text(w)
 
 # Remove the Alpine description and make the setup action prepare native QEMU.
