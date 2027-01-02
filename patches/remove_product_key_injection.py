@@ -39,7 +39,7 @@ if "edition.key" in s or "<ProductKey>" in s:
 
 # Also scrub setup XML left on an existing VM disk by earlier app versions.
 old_xml_line = '        xml.writeText(xml.readText().replace("\\$WinPEDriver\\$", "Drivers"))'
-new_xml_line = '''        val cleanXml = xml.readText()
+new_xml_line = r'''        val cleanXml = xml.readText()
             .replace(Regex("""<ProductKey\b[^>]*>.*?</ProductKey>""", setOf(RegexOption.DOT_MATCHES_ALL)), "")
             .replace(Regex("""<ProductKey\b[^>]*/>"""), "")
             .replace("\\$WinPEDriver\\$", "Drivers")
