@@ -139,6 +139,7 @@ qemu = '''    fun qemuArgs(ctx: Context): List<String> {
         val s = settings(ctx)
         val d = dir(ctx).path
         val architecture = prefs(ctx).getString("architecture", "ARM64") ?: "ARM64"
+        val legacyBios = prefs(ctx).getBoolean("legacyBios", false)
         val arm = architecture == "ARM64"
         val qemu = if (arm) "qemu-system-aarch64" else "qemu-system-x86_64"
         val args = mutableListOf(
