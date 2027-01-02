@@ -228,11 +228,11 @@ ss = setup.read_text()
 # OpenDocument accepts any provider MIME type; inspect the ISO after selection.
 picker_import = "import androidx.activity.result.contract.ActivityResultContracts"
 if "kotlinx.coroutines.Dispatchers" not in ss:
-    ss = ss.replace("import kotlinx.coroutines.delay", "import kotlinx.coroutines.Dispatchers\\nimport kotlinx.coroutines.delay")
+    ss = ss.replace("import kotlinx.coroutines.delay", "import kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.delay")
 if "import kotlinx.coroutines.withContext" not in ss:
-    ss = ss.replace("import kotlinx.coroutines.launch", "import kotlinx.coroutines.launch\\nimport kotlinx.coroutines.withContext")
-iso_start = ss.find("@Composable\\nprivate fun IsoStep(")
-iso_end = ss.find("@Composable\\nprivate fun AccountStep(", iso_start)
+    ss = ss.replace("import kotlinx.coroutines.launch", "import kotlinx.coroutines.launch\nimport kotlinx.coroutines.withContext")
+iso_start = ss.find("@Composable\nprivate fun IsoStep(")
+iso_end = ss.find("@Composable\nprivate fun AccountStep(", iso_start)
 if iso_start < 0 or iso_end < 0:
     raise SystemExit("Could not locate IsoStep/AccountStep boundaries in Setup.kt")
 iso_picker = r'''@Composable
@@ -254,8 +254,8 @@ private fun IsoStep(onPick: (File) -> Unit) {
                     val target = File(folder, "selected-windows.iso")
                     ctx.contentResolver.openInputStream(uri)?.use { input ->
                         target.outputStream().buffered().use { output -> input.copyTo(output, 1024 * 1024) }
-                    } ?: error("Android could not open the selected file")
-                    if (target.length() == 0L) error("The selected file is empty")
+                    } ?: throw IllegalStateException("Android could not open the selected file")
+                    if (target.length() == 0L) throw IllegalStateException("The selected file is empty")
                     target
                 }.onSuccess { file ->
                     withContext(Dispatchers.Main) {
