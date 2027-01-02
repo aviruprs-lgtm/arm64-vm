@@ -182,6 +182,33 @@ qemu = '''    fun qemuArgs(ctx: Context): List<String> {
 
 '''
 w = w[:qa] + qemu + w[qe:]
+
+# Legacy Windows (XP/2000/2003) is BIOS/MBR + IDE + El Torito CD boot,
+# not modern WinPE/UEFI + NVMe. Preserve its native text-mode setup flow.
+w = w.replace(
+    'val architecture = WindowsIsoInspector.inspect(iso).architecture',
+    'val media = WindowsIsoInspector.inspect(iso)\n        val architecture = media.architecture\n        val legacyBios = media.isLegacyBiosMedia', 1)
+w = w.replace(
+    'File(dir, "setup").mkdirs()\n        File(dir, "setup/autounattend.xml").writeText(unattend(edition, user, password, language(iso.name), architecture))',
+    'if (!legacyBios) {\n            File(dir, "setup").mkdirs()\n            File(dir, "setup/autounattend.xml").writeText(unattend(edition, user, password, language(iso.name), architecture))\n        }', 1)
+w = w.replace(
+    '.putString("architecture", architecture).putBoolean("installed", false)',
+    '.putString("architecture", architecture).putBoolean("legacyBios", legacyBios).putBoolean("installed", false)', 1)
+w = w.replace(
+    'val architecture = prefs(ctx).getString("architecture", "ARM64") ?: "ARM64"\n        val arm = architecture == "ARM64"',
+    'val architecture = prefs(ctx).getString("architecture", "ARM64") ?: "ARM64"\n        val legacyBios = prefs(ctx).getBoolean("legacyBios", false)\n        val arm = architecture == "ARM64"', 1)
+w = w.replace(
+    '"-cpu", if (arm) "max,pauth-impdef=on" else "max",\n            "-smp", "\${s.cpus}", "-m", "\${s.ramMb}M",',
+    '"-cpu", if (arm) "max,pauth-impdef=on" else if (legacyBios) "pentium3" else "max",\n            "-smp", if (legacyBios) "1" else "\${s.cpus}", "-m", if (legacyBios) "1024M" else "\${s.ramMb}M",', 1)
+w = w.replace(
+    'if (architecture == "X86") {\n            args += listOf("-drive", "if=ide,index=0,media=disk,format=raw,file=$d/disk.raw,cache=writeback")',
+    'if (architecture == "X86") {\n            args += listOf("-drive", "if=ide,index=0,media=disk,format=raw,file=$d/disk.raw,cache=writeback")', 1)
+w = w.replace(
+    'args += listOf(\n            "-rtc", "base=localtime", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",',
+    'args += listOf("-rtc", "base=localtime")\n        if (!legacyBios) args += listOf("-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet")\n        args += listOf(', 1)
+w = w.replace(
+    'iso(ctx)?.let { args += listOf("-device", "usb-storage,drive=install", "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=\${it.path}") }',
+    'iso(ctx)?.let { if (legacyBios) args += listOf("-drive", "file=\${it.path},media=cdrom,if=ide,index=2,readonly=on", "-boot", "order=d,menu=on") else args += listOf("-device", "usb-storage,drive=install", "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=\${it.path}") }', 1)
 vm_path.write_text(w)
 vm_path.write_text(w)
 
