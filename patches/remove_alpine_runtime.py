@@ -145,8 +145,8 @@ qemu = '''    fun qemuArgs(ctx: Context): List<String> {
             qemu, "-name", "WinDroid Windows $architecture",
             "-M", if (arm) "virt,gic-version=3" else "pc",
             "-accel", "tcg,thread=multi,tb-size=256",
-            "-cpu", if (arm) "max,pauth-impdef=on" else "max",
-            "-smp", "\${s.cpus}", "-m", "\${s.ramMb}M",
+            "-cpu", if (arm) "max,pauth-impdef=on" else if (legacyBios) "pentium3" else "max",
+            "-smp", if (legacyBios) "1" else "\${s.cpus}", "-m", if (legacyBios) "1024M" else "\${s.ramMb}M",
         )
         when (architecture) {
             "ARM64" -> {
@@ -168,14 +168,18 @@ qemu = '''    fun qemuArgs(ctx: Context): List<String> {
             args += listOf("-device", "nvme,drive=disk,serial=windroid0",
                 "-drive", "if=none,id=disk,format=raw,file=$d/disk.raw,cache=writeback,aio=threads")
         }
-        args += listOf(
-            "-rtc", "base=localtime", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
-            "-audiodev", "none,id=snd", "-device", "usb-audio,audiodev=snd",
-            "-nic", "user,model=virtio-net-pci",
-            "-vnc", "unix:$d/vnc.sock,audiodev=snd", "-qmp", "unix:$d/qmp.sock,server=on,wait=off",
-            "-monitor", "none", "-serial", "none"
-        )
-        iso(ctx)?.let { args += listOf("-device", "usb-storage,drive=install", "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=\${it.path}") }
+        args += listOf("-rtc", "base=localtime")
+        if (!legacyBios) {
+            args += listOf("-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
+                "-audiodev", "none,id=snd", "-device", "usb-audio,audiodev=snd")
+        }
+        args += listOf("-nic", if (legacyBios) "user,model=rtl8139" else "user,model=virtio-net-pci",
+            "-vnc", if (legacyBios) "unix:$d/vnc.sock" else "unix:$d/vnc.sock,audiodev=snd",
+            "-qmp", "unix:$d/qmp.sock,server=on,wait=off", "-monitor", "none", "-serial", "none")
+        iso(ctx)?.let {
+            if (legacyBios) args += listOf("-drive", "file=\${it.path},media=cdrom,if=ide,index=2,readonly=on", "-boot", "order=d,menu=on")
+            else args += listOf("-device", "usb-storage,drive=install", "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=\${it.path}")
+        }
         if (File(d, "setup/autounattend.xml").isFile) args += listOf("-device", "usb-storage,drive=setup", "-drive", "if=none,id=setup,format=raw,file=fat:rw:$d/setup")
         return args
     }
@@ -203,13 +207,6 @@ w = w.replace(
 w = w.replace(
     'if (architecture == "X86") {\n            args += listOf("-drive", "if=ide,index=0,media=disk,format=raw,file=$d/disk.raw,cache=writeback")',
     'if (architecture == "X86") {\n            args += listOf("-drive", "if=ide,index=0,media=disk,format=raw,file=$d/disk.raw,cache=writeback")', 1)
-w = w.replace(
-    'args += listOf(\n            "-rtc", "base=localtime", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",',
-    'args += listOf("-rtc", "base=localtime")\n        if (!legacyBios) args += listOf("-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet")\n        args += listOf(', 1)
-w = w.replace(
-    'iso(ctx)?.let { args += listOf("-device", "usb-storage,drive=install", "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=\${it.path}") }',
-    'iso(ctx)?.let { if (legacyBios) args += listOf("-drive", "file=\${it.path},media=cdrom,if=ide,index=2,readonly=on", "-boot", "order=d,menu=on") else args += listOf("-device", "usb-storage,drive=install", "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=\${it.path}") }', 1)
-
 w = w.replace(
     'prepareSetupDisc(ctx)',
     'if (!legacyBios) prepareSetupDisc(ctx)', 1)
