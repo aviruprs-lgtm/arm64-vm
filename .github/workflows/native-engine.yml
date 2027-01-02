@@ -39,7 +39,7 @@ jobs:
           sudo apt-get install -y make autoconf automake git binutils libtool-bin pkg-config \
             flex bison gettext texinfo rsync libglib2.0-dev libpixman-1-dev zlib1g-dev \
             gtk-doc-tools glslang-tools build-essential python3 acpica-tools ninja-build \
-            wget unzip xz-utils patch
+            wget unzip xz-utils patch ovmf seabios
           python3 -m pip install --user --break-system-packages --upgrade meson mako
 
       - name: Checkout pinned QubeVM Android-QEMU build system
@@ -139,6 +139,10 @@ jobs:
           find libs jniLibs -type f -name '*.so' -print
           test -s libs/arm64-v8a/libqemu-system-aarch64.so
           test -s libs/arm64-v8a/libqemu-system-x86_64.so
+          file libs/arm64-v8a/libqemu-system-x86_64.so
+          readelf -h libs/arm64-v8a/libqemu-system-x86_64.so | grep -E 'Class:.*ELF64|Machine:.*AArch64'
+          test -s "$GITHUB_WORKSPACE/native-src/firmware/QUBE_X64_CODE.fd"
+          test -s "$GITHUB_WORKSPACE/native-src/firmware/QUBE_X86_BIOS.bin"
           file libs/arm64-v8a/libqemu-system-aarch64.so
           readelf -h libs/arm64-v8a/libqemu-system-aarch64.so | grep -E 'Class:.*ELF64|Machine:.*AArch64'
           readelf -d libs/arm64-v8a/libqemu-system-aarch64.so | grep -E 'NEEDED|SONAME'
@@ -164,6 +168,17 @@ jobs:
           repository: jherobred/Windows11-On-Mobile
           ref: 4dde754cc6d1f1992f083317fe3dc6eb68e1d7d0
           path: pane-source
+
+      - name: Stage x64 UEFI and x86 legacy BIOS firmware
+        run: |
+          set -euxo pipefail
+          mkdir -p native-src/firmware
+          test -s /usr/share/OVMF/OVMF_CODE_4M.fd
+          test -s /usr/share/OVMF/OVMF_VARS_4M.fd
+          test -s /usr/share/seabios/bios-256k.bin
+          cp /usr/share/OVMF/OVMF_CODE_4M.fd native-src/firmware/QUBE_X64_CODE.fd
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd native-src/firmware/QUBE_X64_VARS.fd
+          cp /usr/share/seabios/bios-256k.bin native-src/firmware/QUBE_X86_BIOS.bin
 
       - name: Integrate native QEMU JNI backend and preserve ARMv7 install path
         working-directory: pane-source
