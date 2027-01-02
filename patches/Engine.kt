@@ -24,7 +24,7 @@ object Engine {
     }
 
     fun firmware(ctx: Context, name: String): File {
-        require(name == "QUBE_ARM_EFI.fd" || name == "QUBE_ARM_VARS.fd") { "Unknown ARM64 firmware asset." }
+        require(name in setOf("QUBE_ARM_EFI.fd", "QUBE_ARM_VARS.fd", "QUBE_X64_CODE.fd", "QUBE_X64_VARS.fd", "QUBE_X86_BIOS.bin")) { "Unknown guest firmware asset." }
         val target = File(root(ctx), name)
         if (!target.isFile || target.length() == 0L) {
             target.parentFile?.mkdirs()
@@ -39,8 +39,8 @@ object Engine {
     fun isReady(ctx: Context): Boolean =
         NativeQemu.isAvailable(ctx) &&
             runCatching {
-                firmware(ctx, "QUBE_ARM_EFI.fd")
-                firmware(ctx, "QUBE_ARM_VARS.fd")
+                listOf("QUBE_ARM_EFI.fd", "QUBE_ARM_VARS.fd", "QUBE_X64_CODE.fd", "QUBE_X64_VARS.fd", "QUBE_X86_BIOS.bin")
+                    .forEach { firmware(ctx, it) }
                 true
             }.getOrDefault(false)
 
@@ -55,7 +55,7 @@ object Engine {
                 "This native QEMU build requires Android 11 or later. An Android 8-compatible native build is not included yet."
             }
             check(NativeQemu.isAvailable(ctx)) {
-                "Native ARM64 QEMU libraries are unavailable on this device."
+                "Native QEMU libraries for ARM64 and x86 guests are unavailable on this device."
             }
             firmware(ctx, "QUBE_ARM_EFI.fd")
             firmware(ctx, "QUBE_ARM_VARS.fd")
