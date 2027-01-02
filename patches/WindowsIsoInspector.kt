@@ -83,7 +83,7 @@ object WindowsIsoInspector {
 
             walk(root, "", 0)
             fun has(path: String) = files.containsKey(path.uppercase(Locale.ROOT))
-            val setup = has("SETUP.EXE") || has("I386/SETUP.EXE") || has("AMD64/SETUP.EXE")
+            // Tiny/custom Windows media may place setup.exe below SOURCES or another\n            // directory. Match the executable by basename as well as conventional paths.\n            val setupEntry = files.entries.firstOrNull { (path, _) ->\n                path == "SETUP.EXE" || path.endsWith("/SETUP.EXE")\n            }?.value\n            val setup = setupEntry != null || has("I386/SETUP.EXE") || has("AMD64/SETUP.EXE")
             val bootWim = has("SOURCES/BOOT.WIM")
             // Windows 2000/XP/Server 2003 and other pre-WinPE media use the
             // text-mode BIOS loader instead of boot.wim + install.wim.
@@ -100,7 +100,7 @@ object WindowsIsoInspector {
             val arm = files[armPath]?.let { isArm64Pe(iso, it) } == true
             val x64 = files[x64Path]?.let { isX64Pe(iso, it) } == true
             val x86 = files[x86Path]?.let { peMachine(iso, it) == 0x014c } == true
-            val setupMachine = files["SETUP.EXE"]?.let { peMachine(iso, it) }
+            val setupMachine = setupEntry?.let { peMachine(iso, it) }
 
             require(setup || legacyBios) { "No Windows Setup executable or legacy I386 text-mode setup loader was found." }
             require(legacyBios || bootWim) { "This ISO has no sources/boot.wim and no supported legacy BIOS loader." }
