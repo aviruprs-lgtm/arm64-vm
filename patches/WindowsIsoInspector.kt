@@ -19,12 +19,14 @@ object WindowsIsoInspector {
         val hasBootWim: Boolean,
         val installImage: String,
         val hasArm64Bootloader: Boolean,
-        val hasX64Bootloader: Boolean
+        val hasX64Bootloader: Boolean,
+        val isLegacyBiosMedia: Boolean
     ) {
         fun summary(): String = buildString {
             append("Architecture: ").append(architecture)
             append("\nWindows Setup: ").append(if (hasSetup) "present" else "missing")
             append("\nWinPE boot.wim: ").append(if (hasBootWim) "present" else "missing")
+            append("\nLegacy BIOS installer: ").append(if (isLegacyBiosMedia) "present" else "missing")
             append("\nInstall image: ").append(installImage)
             append("\nUEFI ARM64 loader: ").append(if (hasArm64Bootloader) "present" else "missing")
             if (hasX64Bootloader) append("\nUEFI x64 loader: present")
@@ -81,8 +83,12 @@ object WindowsIsoInspector {
 
             walk(root, "", 0)
             fun has(path: String) = files.containsKey(path.uppercase(Locale.ROOT))
-            val setup = has("SETUP.EXE")
+            val setup = has("SETUP.EXE") || has("I386/SETUP.EXE") || has("AMD64/SETUP.EXE")
             val bootWim = has("SOURCES/BOOT.WIM")
+            // Windows 2000/XP/Server 2003 and other pre-WinPE media use the
+            // text-mode BIOS loader instead of boot.wim + install.wim.
+            val legacyBios = has("I386/SETUPLDR.BIN") &&
+                has("I386/NTDETECT.COM") && has("I386/TXTSETUP.SIF")
             val install = when {
                 has("SOURCES/INSTALL.WIM") -> "sources/install.wim"
                 has("SOURCES/INSTALL.ESD") -> "sources/install.esd"
@@ -96,16 +102,16 @@ object WindowsIsoInspector {
             val x86 = files[x86Path]?.let { peMachine(iso, it) == 0x014c } == true
             val setupMachine = files["SETUP.EXE"]?.let { peMachine(iso, it) }
 
-            require(setup) { "This ISO has no root-level setup.exe; it does not look like Windows installation media." }
-            require(bootWim) { "This ISO has no sources/boot.wim; Windows Setup media is incomplete or unsupported." }
-            require(install.isNotEmpty()) { "This ISO has neither sources/install.wim nor sources/install.esd." }
+            require(setup || legacyBios) { "No Windows Setup executable or legacy I386 text-mode setup loader was found." }
+            require(legacyBios || bootWim) { "This ISO has no sources/boot.wim and no supported legacy BIOS loader." }
+            require(legacyBios || install.isNotEmpty()) { "This ISO has neither sources/install.wim nor sources/install.esd." }
             val architecture = when {
                 arm || setupMachine == 0xAA64 -> "ARM64"
                 x64 || setupMachine == 0x8664 -> "X64"
-                x86 || setupMachine == 0x014c -> "X86"
+                x86 || setupMachine == 0x014c || legacyBios -> "X86"
                 else -> throw IllegalArgumentException("Could not identify the Windows setup architecture from its PE headers or UEFI boot files.")
             }
-            return Report(architecture, setup, bootWim, install, arm, x64)
+            return Report(architecture, setup, bootWim, install, arm, x64, legacyBios)
         }
     }
 
