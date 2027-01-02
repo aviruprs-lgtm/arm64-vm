@@ -28,7 +28,7 @@ public final class VMExecutor {
             // CPU/VNC mode remains usable without the optional VirGL stack.
         }
         System.loadLibrary("qube");
-        System.loadLibrary("qemu-system-aarch64");
+        // The JNI bridge dlopens the selected QEMU target at VM start (ARM64 or x86_64).
     }
 
     public VMExecutor(Context context) {
