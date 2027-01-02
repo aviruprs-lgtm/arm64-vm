@@ -209,6 +209,16 @@ w = w.replace(
 w = w.replace(
     'iso(ctx)?.let { args += listOf("-device", "usb-storage,drive=install", "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=\${it.path}") }',
     'iso(ctx)?.let { if (legacyBios) args += listOf("-drive", "file=\${it.path},media=cdrom,if=ide,index=2,readonly=on", "-boot", "order=d,menu=on") else args += listOf("-device", "usb-storage,drive=install", "-drive", "if=none,id=install,format=raw,media=cdrom,readonly=on,file=\${it.path}") }', 1)
+
+w = w.replace(
+    'prepareSetupDisc(ctx)',
+    'if (!legacyBios) prepareSetupDisc(ctx)', 1)
+w = w.replace(
+    'java.io.RandomAccessFile(File(dir, "disk.raw"), "rw").use { it.setLength(128L * 1024L * 1024L * 1024L) }',
+    'java.io.RandomAccessFile(File(dir, "disk.raw"), "rw").use { it.setLength((if (legacyBios) 32L else 128L) * 1024L * 1024L * 1024L) }', 1)
+w = w.replace(
+    '"-audiodev", "none,id=snd", "-device", "usb-audio,audiodev=snd",\n            "-nic", "user,model=virtio-net-pci",',
+    'if (!legacyBios) args += listOf("-audiodev", "none,id=snd", "-device", "usb-audio,audiodev=snd")\n        args += listOf("-nic", if (legacyBios) "user,model=rtl8139" else "user,model=virtio-net-pci")', 1)
 vm_path.write_text(w)
 vm_path.write_text(w)
 
