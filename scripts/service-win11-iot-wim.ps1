@@ -28,9 +28,15 @@ try {
   $removed=[System.Collections.Generic.List[string]]::new()
   foreach($name in $removeNames){
     foreach($pkg in @($provisioned | Where-Object{$_.DisplayName -eq $name})){
-      Remove-AppxProvisionedPackage -Path $mount -PackageName $pkg.PackageName | Out-Null
+      Remove-AppxProvisionedPackage -Path $mount -PackageName $pkg.PackageName -ErrorAction Stop | Out-Null
       $removed.Add($pkg.DisplayName)
     }
+  }
+  # Verify requested removals before committing the offline image.
+  $remaining=@(Get-AppxProvisionedPackage -Path $mount)
+  $left=@($remaining | Where-Object { $removeNames -contains $_.DisplayName })
+  if($left.Count -gt 0){
+    throw "App removal verification failed; still provisioned: $(($left.DisplayName) -join ', ')"
   }
   & dism.exe "/Image:$mount" /Cleanup-Image /StartComponentCleanup
   if($LASTEXITCODE -ne 0){throw "DISM component cleanup failed with code $LASTEXITCODE"}
@@ -39,6 +45,12 @@ try {
   & dism.exe /Export-Image "/SourceImageFile:$SourceWim" "/SourceIndex:$index" "/DestinationImageFile:$OutputEsd" /Compress:recovery /CheckIntegrity
   if($LASTEXITCODE -ne 0){throw "DISM Recovery ESD export failed with code $LASTEXITCODE"}
   if(!(Test-Path $OutputEsd) -or (Get-Item $OutputEsd).Length -lt 1GB){throw 'Recovery-compressed ESD failed validation.'}
+  $exported=@(Get-WindowsImage -ImagePath $OutputEsd)
+  $valid=$exported | Where-Object {
+    $_.ImageName -match 'IoT.*Enterprise.*LTSC' -and
+    ($_.Architecture -eq 12 -or $_.Architecture -eq 'Arm64' -or $_.Architecture -eq 'ARM64')
+  }
+  if(!$valid){throw 'Post-export validation failed: ESD does not expose an ARM64 IoT Enterprise LTSC image.'}
   @(
     "Selected edition: $($target.ImageName)",
     "Image index: $index",
@@ -49,7 +61,7 @@ try {
     "Output format: install.esd with DISM Recovery compression",
     "No Core preset, no ResetBase, no WinSxS pruning"
   ) | Set-Content -Path $ReportPath
-  Remove-Item -LiteralPath $SourceWim -Force
+  # Retain the source WIM until the workflow completes for failure diagnosis.
 } finally {
   if($mounted){Dismount-WindowsImage -Path $mount -Discard -ErrorAction SilentlyContinue | Out-Null}
 }
