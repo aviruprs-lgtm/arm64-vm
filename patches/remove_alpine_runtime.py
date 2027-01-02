@@ -223,30 +223,89 @@ vm_path.write_text(w)
 # Remove the Alpine description and make the setup action prepare native QEMU.
 setup = PANE / "app/src/main/java/io/github/jherobred/pane/Setup.kt"
 ss = setup.read_text()
-ss = ss.replace('"Get the engine"', '"Native Android engine"')
-ss = ss.replace(
-    '"Pane runs Windows inside QEMU, an open-source emulator, on a small Alpine Linux. It downloads once, about 40 MB."',
-    '"WinDroid runs QEMU directly as an Android native process. Linux ARM64 and Windows ARM64 run as guests; no Alpine download, PRoot or nested emulation is used."')
-ss = ss.replace('"Download engine"', '"Prepare native engine"')
-ss = ss.replace('"Engine ready"', '"Native QEMU ready"')
-ss = ss.replace('"Engine"', '"Native QEMU"')
-# Do not filter ISO choices by filename. x64/x86 guests are supported through
-# native Android-hosted QEMU TCG; architecture is inspected from the ISO itself.
-ss = ss.replace(
-    'val arm = f.name.contains("arm64", true) || f.name.contains("aarch64", true)',
-    'val arm = true // all Windows guest architectures are supported')
-ss = ss.replace('pressable(arm) { onPick(f) }', 'pressable { onPick(f) }')
-ss = ss.replace('if (arm) Pane.Accent else Pane.Faint', 'Pane.Accent')
-ss = ss.replace('if (arm) Pane.Ink else Pane.Faint', 'Pane.Ink')
-ss = ss.replace('if (arm) "" else " · x64 ISOs can\'t run here, get the Arm64 one"',
-                '" · architecture detected from ISO contents"')
-ss = ss.replace('if (arm) Text("Use", color = Pane.Accent, fontWeight = FontWeight.SemiBold)',
-                'Text("Use", color = Pane.Accent, fontWeight = FontWeight.SemiBold)')
-ss = ss.replace('"Get Windows 11 from Microsoft"',
-                '"Choose a Windows ISO"')
-ss = ss.replace(
-    '"Download the official Windows 11 Arm64 ISO (about 6 GB) in your browser and keep it in Downloads. " +\n            "Pick any language; English keeps setup fully automatic."',
-    '"Choose an ARM64, x64 or x86 Windows ISO from Downloads. The installer detects architecture from the image contents, not its filename."')
+# Use Android's Storage Access Framework instead of legacy shared-storage
+# permission + Downloads listFiles(), which is blocked by scoped storage.
+# OpenDocument accepts any provider MIME type; inspect the ISO after selection.
+picker_import = "import androidx.activity.result.contract.ActivityResultContracts"
+if "kotlinx.coroutines.Dispatchers" not in ss:
+    ss = ss.replace("import kotlinx.coroutines.delay", "import kotlinx.coroutines.Dispatchers\\nimport kotlinx.coroutines.delay")
+if "import kotlinx.coroutines.withContext" not in ss:
+    ss = ss.replace("import kotlinx.coroutines.launch", "import kotlinx.coroutines.launch\\nimport kotlinx.coroutines.withContext")
+iso_start = ss.find("@Composable\\nprivate fun IsoStep(")
+iso_end = ss.find("@Composable\\nprivate fun AccountStep(", iso_start)
+if iso_start < 0 or iso_end < 0:
+    raise SystemExit("Could not locate IsoStep/AccountStep boundaries in Setup.kt")
+iso_picker = r'''@Composable
+private fun IsoStep(onPick: (File) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var selectedName by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val freeGb = remember { StatFs(ctx.filesDir.path).availableBytes / 1e9 }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            busy = true
+            error = null
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    val folder = File(ctx.filesDir, "selected-isos").apply { mkdirs() }
+                    folder.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+                    val target = File(folder, "selected-windows.iso")
+                    ctx.contentResolver.openInputStream(uri)?.use { input ->
+                        target.outputStream().buffered().use { output -> input.copyTo(output, 1024 * 1024) }
+                    } ?: error("Android could not open the selected file")
+                    if (target.length() == 0L) error("The selected file is empty")
+                    target
+                }.onSuccess { file ->
+                    withContext(Dispatchers.Main) {
+                        busy = false
+                        selectedName = file.name
+                        onPick(file)
+                    }
+                }.onFailure { failure ->
+                    withContext(Dispatchers.Main) {
+                        busy = false
+                        error = failure.message ?: "Could not read the selected ISO"
+                    }
+                }
+            }
+        }
+    }
+
+    Panel(
+        "Choose a Windows ISO",
+        "Browse internal storage, Downloads, USB storage or any Android file provider. ARM64, x64, x86 and legacy ISO files can be selected; WinDroid inspects the image after selection.",
+    ) {
+        PrimaryButton("Browse for ISO", icon = Glyphs.Disc, enabled = !busy) {
+            picker.launch(arrayOf("*/*"))
+        }
+        if (busy) {
+            Spacer(Modifier.height(14.dp))
+            Text("Importing ISO into WinDroid…", color = Pane.Ink, fontSize = 14.sp)
+            Spacer(Modifier.height(10.dp))
+            Progress(-1f)
+        }
+        selectedName?.let {
+            Spacer(Modifier.height(12.dp))
+            Text("Selected: $it", color = Pane.Ink, fontSize = 13.sp)
+        }
+        error?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(it, color = Pane.Danger, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "The ISO is copied into app storage before inspection. %.1f GB currently free.".format(freeGb),
+            color = if (freeGb < 10) Pane.Amber else Pane.Faint, fontSize = 13.sp,
+        )
+    }
+}
+
+'''
+ss = ss[:iso_start] + iso_picker + ss[iso_end:]
+# Update copy and labels without relying on filename-filter snippets.
+ss = ss.replace('"Windows image"', '"Windows ISO"')
 setup.write_text(ss)
 
 # Add a Linux ARM64 guest screen using the same native QEMU process.
