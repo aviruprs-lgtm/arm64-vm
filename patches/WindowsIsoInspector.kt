@@ -90,17 +90,22 @@ object WindowsIsoInspector {
             }
             val armPath = "EFI/BOOT/BOOTAA64.EFI"
             val x64Path = "EFI/BOOT/BOOTX64.EFI"
+            val x86Path = "EFI/BOOT/BOOTIA32.EFI"
             val arm = files[armPath]?.let { isArm64Pe(iso, it) } == true
             val x64 = files[x64Path]?.let { isX64Pe(iso, it) } == true
+            val x86 = files[x86Path]?.let { peMachine(iso, it) == 0x014c } == true
+            val setupMachine = files["SETUP.EXE"]?.let { peMachine(iso, it) }
 
             require(setup) { "This ISO has no root-level setup.exe; it does not look like Windows installation media." }
             require(bootWim) { "This ISO has no sources/boot.wim; Windows Setup media is incomplete or unsupported." }
             require(install.isNotEmpty()) { "This ISO has neither sources/install.wim nor sources/install.esd." }
-            require(arm) {
-                if (x64) "This is x64 Windows media, not ARM64. Select a Windows 11 ARM64 ISO."
-                else "No valid ARM64 UEFI bootloader (EFI/BOOT/BOOTAA64.EFI) was found."
+            val architecture = when {
+                arm || setupMachine == 0xAA64 -> "ARM64"
+                x64 || setupMachine == 0x8664 -> "X64"
+                x86 || setupMachine == 0x014c -> "X86"
+                else -> throw IllegalArgumentException("Could not identify the Windows setup architecture from its PE headers or UEFI boot files.")
             }
-            return Report("ARM64", setup, bootWim, install, arm, x64)
+            return Report(architecture, setup, bootWim, install, arm, x64)
         }
     }
 
