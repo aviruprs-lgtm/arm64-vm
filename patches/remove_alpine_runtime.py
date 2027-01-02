@@ -149,14 +149,16 @@ qemu = '''    fun qemuArgs(ctx: Context): List<String> {
             "-smp", "\${s.cpus}", "-m", "\${s.ramMb}M",
         )
         when (architecture) {
-            "ARM64" -> args += listOf(
-                "-drive", "if=pflash,format=raw,readonly=on,file=\${Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath}",
-                "-drive", "if=pflash,format=raw,file=$d/vars.fd", "-device", "ramfb"
-            )
-            "X64" -> args += listOf(
-                "-drive", "if=pflash,format=raw,readonly=on,file=\${Engine.firmware(ctx, "QUBE_X64_CODE.fd").absolutePath}",
-                "-drive", "if=pflash,format=raw,file=$d/vars.fd", "-vga", "std"
-            )
+            "ARM64" -> {
+                val code = Engine.firmware(ctx, "QUBE_ARM_EFI.fd").absolutePath
+                args += listOf("-drive", "if=pflash,format=raw,readonly=on,file=$code",
+                    "-drive", "if=pflash,format=raw,file=$d/vars.fd", "-device", "ramfb")
+            }
+            "X64" -> {
+                val code = Engine.firmware(ctx, "QUBE_X64_CODE.fd").absolutePath
+                args += listOf("-drive", "if=pflash,format=raw,readonly=on,file=$code",
+                    "-drive", "if=pflash,format=raw,file=$d/vars.fd", "-vga", "std")
+            }
             "X86" -> args += listOf("-bios", Engine.firmware(ctx, "QUBE_X86_BIOS.bin").absolutePath, "-vga", "std")
             else -> throw IllegalArgumentException("Unsupported Windows guest architecture: $architecture")
         }
