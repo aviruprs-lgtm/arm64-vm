@@ -27,5 +27,7 @@ try {
   Dismount-DiskImage -ImagePath $IsoPath -ErrorAction SilentlyContinue
 }
 if(!(Test-Path (Join-Path $MediaPath 'efi\microsoft\boot\efisys.bin'))){throw 'UEFI boot files were not extracted.'}
-if(!(Test-Path $WimPath) -or (Get-Item $WimPath).Length -lt 1GB){throw 'Extracted install.wim failed validation.'}\n# Preserve the user's original source ISO; only temporary mounted media is detached.\n"Prepared ISO media: $MediaPath"
+if(!(Test-Path $WimPath) -or (Get-Item $WimPath).Length -lt 1GB){throw 'Extracted install.wim failed validation.'}
+# Preserve the user's original source ISO; only temporary mounted media is detached.
+"Prepared ISO media: $MediaPath"
 "Extracted WIM bytes: $((Get-Item $WimPath).Length)"
