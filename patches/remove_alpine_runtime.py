@@ -117,6 +117,20 @@ w = w.replace(
 w = w.replace(
     'val c = """processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS""""',
     'val setupArch = when (architecture) { "ARM64" -> "arm64"; "X64" -> "amd64"; "X86" -> "x86"; else -> error("Unsupported architecture: $architecture") }\n        val c = """processorArchitecture="$setupArch" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS""""', 1)
+w = w.replace(
+    '        val c = """processorArchitecture="$setupArch" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS""""',
+    '''        val c = """processorArchitecture="$setupArch" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS""""
+        val diskConfig = if (architecture == "X86") """<DiskConfiguration><Disk wcm:action="add"><DiskID>0</DiskID><WillWipeDisk>true</WillWipeDisk><CreatePartitions><CreatePartition wcm:action="add"><Order>1</Order><Type>Primary</Type><Size>100</Size></CreatePartition><CreatePartition wcm:action="add"><Order>2</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition></CreatePartitions><ModifyPartitions><ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Active>true</Active><Label>System</Label><Format>NTFS</Format></ModifyPartition><ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>2</PartitionID><Label>Windows</Label><Letter>C</Letter><Format>NTFS</Format></ModifyPartition></ModifyPartitions></Disk></DiskConfiguration>""" else """<DiskConfiguration><Disk wcm:action="add"><DiskID>0</DiskID><WillWipeDisk>true</WillWipeDisk><CreatePartitions><CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>300</Size></CreatePartition><CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>16</Size></CreatePartition><CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition></CreatePartitions><ModifyPartitions><ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Label>System</Label><Format>FAT32</Format></ModifyPartition><ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>3</PartitionID><Label>Windows</Label><Letter>C</Letter><Format>NTFS</Format></ModifyPartition></ModifyPartitions></Disk></DiskConfiguration>"""''', 1)
+w = w.replace(
+    '''<DiskConfiguration><Disk wcm:action="add"><DiskID>0</DiskID><WillWipeDisk>true</WillWipeDisk><CreatePartitions>
+<CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>300</Size></CreatePartition>
+<CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>16</Size></CreatePartition>
+<CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>
+</CreatePartitions><ModifyPartitions>
+<ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Label>System</Label><Format>FAT32</Format></ModifyPartition>
+<ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>3</PartitionID><Label>Windows</Label><Letter>C</Letter><Format>NTFS</Format></ModifyPartition>
+</ModifyPartitions></Disk></DiskConfiguration>''',
+    '$diskConfig', 1)
 qa = w.find("    fun qemuArgs(ctx: Context): List<String> {")
 qe = w.find("    /** Windows display language", qa)
 if qa < 0 or qe < 0:
