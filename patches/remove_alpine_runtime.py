@@ -162,11 +162,15 @@ qemu = '''    fun qemuArgs(ctx: Context): List<String> {
             "X86" -> args += listOf("-bios", Engine.firmware(ctx, "QUBE_X86_BIOS.bin").absolutePath, "-vga", "std")
             else -> throw IllegalArgumentException("Unsupported Windows guest architecture: $architecture")
         }
+        if (architecture == "X86") {
+            args += listOf("-drive", "if=ide,index=0,media=disk,format=raw,file=$d/disk.raw,cache=writeback")
+        } else {
+            args += listOf("-device", "nvme,drive=disk,serial=windroid0",
+                "-drive", "if=none,id=disk,format=raw,file=$d/disk.raw,cache=writeback,aio=threads")
+        }
         args += listOf(
             "-rtc", "base=localtime", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
             "-audiodev", "none,id=snd", "-device", "usb-audio,audiodev=snd",
-            "-device", "nvme,drive=disk,serial=windroid0",
-            "-drive", "if=none,id=disk,format=raw,file=$d/disk.raw,cache=writeback,aio=threads",
             "-nic", "user,model=virtio-net-pci",
             "-vnc", "unix:$d/vnc.sock,audiodev=snd", "-qmp", "unix:$d/qmp.sock,server=on,wait=off",
             "-monitor", "none", "-serial", "none"
