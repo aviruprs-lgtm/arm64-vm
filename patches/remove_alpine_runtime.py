@@ -31,6 +31,14 @@ for name in ("QUBE_ARM_EFI.fd", "QUBE_ARM_VARS.fd"):
         raise SystemExit(f"Native ARM64 firmware missing: {source}")
     shutil.copy2(source, assets / name)
 
+# x64 UEFI and x86 BIOS are shipped as app assets as well.
+firmware = NATIVE / "firmware"
+for name in ("QUBE_X64_CODE.fd", "QUBE_X64_VARS.fd", "QUBE_X86_BIOS.bin"):
+    source = firmware / name
+    if not source.is_file() or source.stat().st_size == 0:
+        raise SystemExit(f"Required x86 guest firmware missing: {source}")
+    shutil.copy2(source, assets / name)
+
 # Replace the Alpine installer with a small native-engine readiness/firmware manager.
 shutil.copy2(ROOT / "patches/Engine.kt",
              PANE / "app/src/main/java/io/github/jherobred/pane/Engine.kt")
