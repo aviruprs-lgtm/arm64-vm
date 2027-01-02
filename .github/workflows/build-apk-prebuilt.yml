@@ -43,6 +43,16 @@ jobs:
           mkdir -p native-src/qubevm/src/main/jni/qemu
           curl --fail --location --retry 3 https://raw.githubusercontent.com/qemu/qemu/v11.2.0/COPYING -o native-src/qubevm/src/main/jni/qemu/COPYING
           test -s native-src/qubevm/src/main/libs/arm64-v8a/libqemu-system-aarch64.so
+          test -s native-src/qubevm/src/main/libs/arm64-v8a/libqemu-system-x86_64.so
+          sudo apt-get update -qq
+          sudo apt-get install -y ovmf seabios
+          mkdir -p native-src/firmware
+          test -s /usr/share/OVMF/OVMF_CODE_4M.fd
+          test -s /usr/share/OVMF/OVMF_VARS_4M.fd
+          test -s /usr/share/seabios/bios-256k.bin
+          cp /usr/share/OVMF/OVMF_CODE_4M.fd native-src/firmware/QUBE_X64_CODE.fd
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd native-src/firmware/QUBE_X64_VARS.fd
+          cp /usr/share/seabios/bios-256k.bin native-src/firmware/QUBE_X86_BIOS.bin
       - uses: actions/checkout@v4
         with:
           repository: jherobred/Windows11-On-Mobile
@@ -119,7 +129,7 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
-          unzip -l "$APK" | grep -E 'lib/arm64-v8a/lib(qube|qemu-system-aarch64|compat-qube)\.so'
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/lib(qube|qemu-system-aarch64|qemu-system-x86_64|compat-qube)\.so'
       - uses: actions/upload-artifact@v4
         with:
           name: WinDroid-Native-Engine-APK-with-Image-Builder
